@@ -12,17 +12,17 @@ fi
 # Ask which GitHub account to use
 # ----------------------------------
 echo "Choose GitHub account for commit & push:"
-echo "1) anjz20 (ACCOUNT_1_EMAIL)"
-echo "2) anjz24 (ACCOUNT_2_EMAIL)"
+echo "1) anjz20 (anjalisharma.dev07@gmail.com)"
+echo "2) anjz24 (anjali.s.mindbrain@gmail.com)"
 read -p "Enter choice (1 or 2): " choice
 
 if [ "$choice" = "1" ]; then
   NAME="anjz20"
-  EMAIL="ACCOUNT_1_EMAIL"
+  EMAIL="anjalisharma.dev07@gmail.com"
   SSH_HOST="github-anjz20"
 elif [ "$choice" = "2" ]; then
   NAME="anjz24"
-  EMAIL="ACCOUNT_2_EMAIL"
+  EMAIL="anjali.s.mindbrain@gmail.com"
   SSH_HOST="github-anjz24"
 else
   echo "❌ Invalid choice"

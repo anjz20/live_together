@@ -2,18 +2,17 @@ export const BrandColors = {
   primaryRose: '#E879A9',
   lavender: '#C084FC',
   deepPurple: '#9333EA',
-  blushPink: '#FBCFE8',
-  background: '#FFF1F7',
-  darkBackground: '#2D1935',
-  white: '#FFFFFF',
   accentPurple: '#A855F7',
-  // Semantic tokens
-  darkCard: '#3B2346',
-  darkBorder: '#523460',
-  lightBorder: '#F5D0E6',
-  textPrimaryLight: '#2D1935',
-  textSecondaryLight: '#6B4C75',
-  textPrimaryDark: '#FFF1F7',
+  blushPink: '#FBCFE8',
+  background: '#FFF8FC',
+  white: '#FFFFFF',
+  darkBackground: '#2D1935',
+  darkSurface: '#41294A',
+  darkBorder: '#563961',
+  lightBorder: '#F3D9E9',
+  textPrimaryLight: '#38263D',
+  textSecondaryLight: '#927E98',
+  textPrimaryDark: '#FFF8FC',
   textSecondaryDark: '#D8B4E2',
   success: '#10B981',
   warning: '#F59E0B',
@@ -29,18 +28,36 @@ export const Spacing = {
 };
 
 export const Radii = {
-  sm: 10,
+  sm: 12,
   md: 16,
-  lg: 24,
+  lg: 20,
+  xl: 24,
   pill: 999,
 };
 
+export const Shadows = {
+  soft: {
+    shadowColor: '#9333EA',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    elevation: 4,
+  },
+  card: {
+    shadowColor: '#38263D',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 3,
+  },
+};
+
 export const Typography = {
-  h1: { fontSize: 28, fontWeight: '700' as const, letterSpacing: -0.5 },
-  h2: { fontSize: 22, fontWeight: '700' as const, letterSpacing: -0.3 },
-  h3: { fontSize: 18, fontWeight: '600' as const },
-  body: { fontSize: 15, fontWeight: '400' as const, lineHeight: 22 },
-  caption: { fontSize: 12, fontWeight: '500' as const },
+  h1: { fontFamily: 'Poppins-Bold', fontSize: 28, fontWeight: '700' as const, letterSpacing: -0.5 },
+  h2: { fontFamily: 'Poppins-SemiBold', fontSize: 22, fontWeight: '700' as const, letterSpacing: -0.3 },
+  h3: { fontFamily: 'Poppins-SemiBold', fontSize: 17, fontWeight: '600' as const },
+  body: { fontFamily: 'Inter-Regular', fontSize: 15, fontWeight: '400' as const, lineHeight: 22 },
+  caption: { fontFamily: 'Inter-Medium', fontSize: 12, fontWeight: '500' as const },
 };
 
 export interface AppTheme {
@@ -85,7 +102,7 @@ export const darkTheme: AppTheme = {
   isDark: true,
   colors: {
     background: BrandColors.darkBackground,
-    card: BrandColors.darkCard,
+    card: BrandColors.darkSurface,
     text: BrandColors.textPrimaryDark,
     textSecondary: BrandColors.textSecondaryDark,
     border: BrandColors.darkBorder,

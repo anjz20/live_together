@@ -4,14 +4,15 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch } from 'react-redux';
+import { CustomInput } from '../../components/ui/CustomInput';
 import { GradientButton } from '../../components/ui/GradientButton';
 import { TogetherLogo } from '../../components/ui/TogetherLogo';
 import { api } from '../../services/api';
@@ -47,47 +48,54 @@ export const LoginScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.inner}>
-        <View style={styles.header}>
-          <TogetherLogo size={64} />
-          <Text style={[styles.title, { color: theme.colors.text }]}>Welcome Back</Text>
-          <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
-            Sign in to your shared universe
-          </Text>
-        </View>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={styles.inner} keyboardShouldPersistTaps="handled">
+          <View style={styles.header}>
+            <TogetherLogo size={68} />
+            <Text style={[styles.title, { color: theme.colors.text }]}>Welcome Back</Text>
+            <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
+              Sign in to your shared universe
+            </Text>
+          </View>
 
-        <View style={styles.form}>
-          <TextInput
-            placeholder="Email"
-            placeholderTextColor={theme.colors.textSecondary}
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            style={[styles.input, { backgroundColor: theme.colors.card, color: theme.colors.text, borderColor: theme.colors.border }]}
-          />
-          <TextInput
-            placeholder="Password"
-            placeholderTextColor={theme.colors.textSecondary}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            style={[styles.input, { backgroundColor: theme.colors.card, color: theme.colors.text, borderColor: theme.colors.border }]}
-          />
+          <View style={styles.form}>
+            <CustomInput
+              label="Email"
+              placeholder="you@example.com"
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              keyboardType="email-address"
+            />
+            <CustomInput
+              label="Password"
+              placeholder="Enter your password"
+              value={password}
+              onChangeText={setPassword}
+              isPassword
+            />
 
-          <TouchableOpacity onPress={() => navigation.navigate('ForgotPassword')} style={styles.forgot}>
-            <Text style={{ color: theme.colors.primary, fontWeight: '600' }}>Forgot Password?</Text>
-          </TouchableOpacity>
+            <TouchableOpacity onPress={() => navigation.navigate('ForgotPassword')} style={styles.forgot}>
+              <Text style={{ color: theme.colors.primary, fontWeight: '600' }}>Forgot Password?</Text>
+            </TouchableOpacity>
 
-          <GradientButton title="Sign In" onPress={handleLogin} loading={loading} />
-        </View>
+            <GradientButton title="Sign In" onPress={handleLogin} loading={loading} />
 
-        <View style={styles.footer}>
-          <Text style={{ color: theme.colors.textSecondary }}>New to Together? </Text>
-          <TouchableOpacity onPress={() => navigation.navigate('Signup')}>
-            <Text style={{ color: theme.colors.primary, fontWeight: '700' }}>Create Account</Text>
-          </TouchableOpacity>
-        </View>
+            <TouchableOpacity
+              onPress={() => Alert.alert('Google Sign-In', 'Configure GOOGLE_CLIENT_ID in backend/.env to enable Google Sign-In.')}
+              style={[styles.googleBtn, { backgroundColor: theme.colors.card, borderColor: theme.colors.border }]}
+            >
+              <Text style={[styles.googleText, { color: theme.colors.text }]}>Continue with Google</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.footer}>
+            <Text style={{ color: theme.colors.textSecondary }}>New to Together? </Text>
+            <TouchableOpacity onPress={() => navigation.navigate('Signup')}>
+              <Text style={{ color: theme.colors.primary, fontWeight: '700' }}>Create Account</Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -95,18 +103,18 @@ export const LoginScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  inner: { flex: 1, padding: Spacing.lg, justifyContent: 'center' },
+  inner: { flexGrow: 1, padding: Spacing.lg, justifyContent: 'center' },
   header: { alignItems: 'center', marginBottom: Spacing.xl },
   title: { ...Typography.h1, marginTop: Spacing.md },
   subtitle: { ...Typography.body, marginTop: 4 },
   form: { gap: Spacing.md },
-  input: {
-    borderWidth: 1,
-    borderRadius: Radii.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 14,
-    fontSize: 15,
-  },
   forgot: { alignSelf: 'flex-end' },
+  googleBtn: {
+    borderWidth: 1,
+    borderRadius: Radii.pill,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  googleText: { ...Typography.h3, fontSize: 15 },
   footer: { flexDirection: 'row', justifyContent: 'center', marginTop: Spacing.xl },
 });

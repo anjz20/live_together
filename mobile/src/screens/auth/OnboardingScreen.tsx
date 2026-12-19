@@ -8,15 +8,15 @@ import { Spacing, Typography } from '../../theme/tokens';
 
 const SLIDES = [
   {
-    title: 'Stay Close, Anywhere',
+    title: 'Distance means so little when someone means so much.',
     desc: 'Private real-time chat, voice notes, and crystal-clear video calls built just for the two of you.',
   },
   {
-    title: 'Share Every Moment',
+    title: 'Make every moment feel closer.',
     desc: 'Listen to music in sync, watch movies together, and play cozy multiplayer couple games.',
   },
   {
-    title: 'Your Little Universe',
+    title: 'Your own little universe, together.',
     desc: 'Save memories, write Open When letters, and count down to your next anniversary.',
   },
 ];
@@ -39,7 +39,7 @@ export const OnboardingScreen: React.FC<{ onDone: () => void }> = ({ onDone }) =
       </View>
 
       <View style={styles.center}>
-        <TogetherLogo size={88} />
+        <TogetherLogo size={92} />
         <Text style={[styles.title, { color: theme.colors.text }]}>{SLIDES[index].title}</Text>
         <Text style={[styles.desc, { color: theme.colors.textSecondary }]}>{SLIDES[index].desc}</Text>
       </View>
@@ -50,7 +50,10 @@ export const OnboardingScreen: React.FC<{ onDone: () => void }> = ({ onDone }) =
             key={i}
             style={[
               styles.dot,
-              { backgroundColor: i === index ? theme.colors.primary : theme.colors.border },
+              {
+                width: i === index ? 24 : 8,
+                backgroundColor: i === index ? theme.colors.primary : theme.colors.border,
+              },
             ]}
           />
         ))}
@@ -65,9 +68,9 @@ const styles = StyleSheet.create({
   container: { flex: 1, padding: Spacing.lg, justifyContent: 'space-between' },
   top: { alignItems: 'flex-end' },
   skip: { ...Typography.body, fontWeight: '600' },
-  center: { alignItems: 'center', paddingHorizontal: Spacing.md },
-  title: { ...Typography.h1, textAlign: 'center', marginTop: Spacing.lg },
-  desc: { ...Typography.body, textAlign: 'center', marginTop: Spacing.sm },
+  center: { alignItems: 'center', paddingHorizontal: Spacing.sm },
+  title: { ...Typography.h1, fontSize: 25, textAlign: 'center', marginTop: Spacing.lg, lineHeight: 33 },
+  desc: { ...Typography.body, textAlign: 'center', marginTop: Spacing.md },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
+  dot: { height: 8, borderRadius: 4 },
 });

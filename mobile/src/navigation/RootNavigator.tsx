@@ -31,10 +31,20 @@ function MainTabs() {
         tabBarActiveTintColor: theme.colors.primary,
         tabBarInactiveTintColor: theme.colors.textSecondary,
         tabBarStyle: {
+          position: 'absolute',
+          bottom: 14,
+          left: 16,
+          right: 16,
           backgroundColor: theme.colors.card,
-          borderTopColor: theme.colors.border,
+          borderTopWidth: 0,
+          borderRadius: 24,
           height: 62,
           paddingBottom: 8,
+          shadowColor: '#38263D',
+          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: 0.1,
+          shadowRadius: 14,
+          elevation: 8,
         },
       }}
     >

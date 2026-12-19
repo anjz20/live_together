@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+.env.local
+backend/.env
+
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# Uploads
+uploads/
+backend/uploads/
+
+# React Native / Android / iOS
+mobile/android/.gradle/
+mobile/android/app/build/
+mobile/android/build/
+mobile/ios/Pods/
+mobile/ios/build/
+*.keystore
+*.jks
+*.hprof
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db

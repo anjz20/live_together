@@ -1,6 +1,6 @@
 import { Dices, Flame, Grid3X3, HelpCircle, Scale, Sparkles, Trophy, X } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getSocket } from '../../services/socket';
@@ -41,8 +41,11 @@ export const GamesHubScreen: React.FC = () => {
   const [activeGame, setActiveGame] = useState<string | null>(null);
 
   // Tic Tac Toe
+  const [tttSessionId, setTttSessionId] = useState<string | null>(null);
   const [board, setBoard] = useState<(string | null)[]>(Array(9).fill(null));
   const [turn, setTurn] = useState<'X' | 'O'>('X');
+  const [tttWinner, setTttWinner] = useState<string | null>(null);
+  const [tttDraw, setTttDraw] = useState(false);
 
   // Truth or Dare
   const [promptText, setPromptText] = useState<string>('Tap Truth or Dare to draw a card!');
@@ -63,19 +66,17 @@ export const GamesHubScreen: React.FC = () => {
     const socket = getSocket();
     if (!socket) return;
 
-    const onMove = (data: { index: number; symbol: 'X' | 'O' }) => {
-      setBoard((prev) => {
-        if (prev[data.index]) return prev;
-        const next = [...prev];
-        next[data.index] = data.symbol;
-        return next;
-      });
-      setTurn(data.symbol === 'X' ? 'O' : 'X');
+    const onGameState = (session: any) => {
+      if (session?.gameType !== 'tic_tac_toe') return;
+      setTttSessionId(session._id);
+      const s = session.state || {};
+      if (Array.isArray(s.board)) setBoard(s.board);
+      if (s.turnSymbol) setTurn(s.turnSymbol);
+      setTttWinner(s.winner || null);
+      setTttDraw(Boolean(s.isDraw));
     };
-
-    const onReset = () => {
-      setBoard(Array(9).fill(null));
-      setTurn('X');
+    const onGameError = (err: { message?: string }) => {
+      if (err?.message) Alert.alert('Game', err.message);
     };
 
     const onPrompt = (data: { text: string }) => setPromptText(data.text);
@@ -84,31 +85,32 @@ export const GamesHubScreen: React.FC = () => {
       setLudoSteps((prev) => ({ ...prev, partner: Math.min(20, prev.partner + data.roll) }));
     };
 
-    socket.on('game:move', onMove);
-    socket.on('game:reset', onReset);
+    socket.on('game:state', onGameState);
+    socket.on('game:error', onGameError);
     socket.on('game:prompt', onPrompt);
     socket.on('game:dice', onDice);
     return () => {
-      socket.off('game:move', onMove);
-      socket.off('game:reset', onReset);
+      socket.off('game:state', onGameState);
+      socket.off('game:error', onGameError);
       socket.off('game:prompt', onPrompt);
       socket.off('game:dice', onDice);
     };
   }, []);
 
+  const openGame = (id: string) => {
+    setActiveGame(id);
+    if (id === 'tic_tac_toe') {
+      getSocket()?.emit('game:create', { gameType: 'tic_tac_toe' });
+    }
+  };
+
   const playCell = (idx: number) => {
-    if (board[idx]) return;
-    const next = [...board];
-    next[idx] = turn;
-    setBoard(next);
-    getSocket()?.emit('game:move', { gameId: 'tic_tac_toe', index: idx, symbol: turn });
-    setTurn(turn === 'X' ? 'O' : 'X');
+    if (board[idx] || tttWinner || tttDraw || !tttSessionId) return;
+    getSocket()?.emit('game:ttt:move', { sessionId: tttSessionId, index: idx });
   };
 
   const resetBoard = () => {
-    setBoard(Array(9).fill(null));
-    setTurn('X');
-    getSocket()?.emit('game:reset', { gameId: 'tic_tac_toe' });
+    if (tttSessionId) getSocket()?.emit('game:rematch', { sessionId: tttSessionId });
   };
 
   const drawPrompt = (type: 'truth' | 'dare') => {
@@ -154,7 +156,9 @@ export const GamesHubScreen: React.FC = () => {
 
             {activeGame === 'tic_tac_toe' && (
               <>
-                <Text style={[styles.turnText, { color: theme.colors.textSecondary }]}>Turn: {turn}</Text>
+                <Text style={[styles.turnText, { color: theme.colors.textSecondary }]}>
+                  {tttWinner ? `Winner: ${tttWinner} 🎉` : tttDraw ? "It's a draw!" : `Turn: ${turn}`}
+                </Text>
                 <View style={styles.grid}>
                   {board.map((cell, i) => (
                     <TouchableOpacity key={i} onPress={() => playCell(i)} style={[styles.cell, { borderColor: theme.colors.border }]}>
@@ -248,7 +252,7 @@ export const GamesHubScreen: React.FC = () => {
                 <Text style={[styles.cardTitle, { color: theme.colors.text }]}>{g.title}</Text>
                 <Text style={[styles.cardDesc, { color: theme.colors.textSecondary }]}>{g.desc}</Text>
 
-                <TouchableOpacity onPress={() => setActiveGame(g.id)} style={{ width: '100%', marginTop: 'auto' }}>
+                <TouchableOpacity onPress={() => openGame(g.id)} style={{ width: '100%', marginTop: 'auto' }}>
                   {isSelected ? (
                     <LinearGradient
                       colors={[BrandColors.deepPurple, BrandColors.primaryRose]}

@@ -27,22 +27,49 @@ export const ChatScreen: React.FC = () => {
   const [messages, setMessages] = useState<any[]>([]);
   const [text, setText] = useState('');
   const [partnerTyping, setPartnerTyping] = useState(false);
+  const [partnerOnline, setPartnerOnline] = useState<boolean>(partner?.isOnline ?? true);
 
   useEffect(() => {
-    api.get('/chat/messages').then((res) => setMessages(res.data.data || [])).catch(() => {});
+    api
+      .get('/chat/messages')
+      .then((res) => {
+        const list: any[] = res.data.data || [];
+        setMessages(list);
+        const unreadIds = list.filter((m) => m.senderId !== user?.id && !m.readAt).map((m) => m._id);
+        if (unreadIds.length > 0) getSocket()?.emit('chat:read', unreadIds);
+      })
+      .catch(() => {});
+
     const socket = getSocket();
     if (!socket) return;
 
-    const onNew = (msg: any) => setMessages((prev) => [...prev, msg]);
+    const onNew = (msg: any) => {
+      setMessages((prev) => (prev.some((m) => m._id === msg._id) ? prev : [...prev, msg]));
+      if (msg.senderId !== user?.id && msg._id) {
+        socket.emit('chat:read', [msg._id]);
+      }
+    };
     const onTyping = (data: { userId: string; isTyping: boolean }) => {
       if (data.userId !== user?.id) setPartnerTyping(data.isTyping);
+    };
+    const onPresence = (data: { userId: string; isOnline: boolean }) => {
+      if (data.userId !== user?.id) setPartnerOnline(data.isOnline);
+    };
+    const onRead = (data: { messageIds: string[]; readAt: string }) => {
+      setMessages((prev) =>
+        prev.map((m) => (data.messageIds.includes(m._id) ? { ...m, readAt: data.readAt } : m)),
+      );
     };
 
     socket.on('chat:new', onNew);
     socket.on('chat:typing', onTyping);
+    socket.on('presence:update', onPresence);
+    socket.on('chat:read', onRead);
     return () => {
       socket.off('chat:new', onNew);
       socket.off('chat:typing', onTyping);
+      socket.off('presence:update', onPresence);
+      socket.off('chat:read', onRead);
     };
   }, [user?.id]);
 
@@ -60,7 +87,7 @@ export const ChatScreen: React.FC = () => {
   };
 
   const partnerName = partner?.displayName || 'Liam';
-  const statusText = partnerTyping ? 'Online • typing...' : partner?.isOnline !== false ? 'Online' : 'Offline';
+  const statusText = partnerTyping ? 'Online • typing...' : partnerOnline ? 'Online' : 'Offline';
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: '#FDF9FC' }]} edges={['top']}>

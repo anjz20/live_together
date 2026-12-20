@@ -7,6 +7,7 @@ import { MessageModel } from '../modules/chat/message.model';
 import { CoupleModel } from '../modules/couples/couple.model';
 import { GameMoveModel } from '../modules/games/gameMove.model';
 import { GameSessionModel } from '../modules/games/gameSession.model';
+import { createOrRestoreTicTacToe, makeTicTacToeMove, rematchTicTacToe } from '../modules/games/ticTacToe.service';
 import { MusicRoomModel } from '../modules/music/musicRoom.model';
 import { UserModel } from '../modules/users/user.model';
 import { WatchRoomModel } from '../modules/watch-rooms/watchRoom.model';
@@ -49,27 +50,52 @@ export function initializeSocketServer(httpServer: HttpServer): Server {
 
     // Chat events
     socket.on('chat:send', async (payload, ack) => {
-      if (!coupleId) return;
-      const message = await MessageModel.create({
-        coupleId,
-        senderId: userId,
-        type: payload.type || 'text',
-        text: payload.text,
-        mediaUrl: payload.mediaUrl,
-        durationSec: payload.durationSec,
-        replyTo: payload.replyTo,
-        deliveredAt: new Date(),
-      });
-      io.to(`couple:${coupleId}`).emit('chat:new', message);
-      if (ack) ack({ success: true, message });
+      try {
+        if (!coupleId) {
+          if (ack) ack({ success: false, error: 'No active couple' });
+          return;
+        }
+        const message = await MessageModel.create({
+          coupleId,
+          senderId: userId,
+          type: payload.type || 'text',
+          text: payload.text,
+          mediaUrl: payload.mediaUrl,
+          durationSec: payload.durationSec,
+          replyTo: payload.replyTo,
+          deliveredAt: new Date(),
+        });
+        io.to(`couple:${coupleId}`).emit('chat:new', message);
+        if (ack) ack({ success: true, message });
+      } catch (err: any) {
+        logger.error('chat:send error', err);
+        if (ack) ack({ success: false, error: err?.message || 'Failed to send message' });
+      }
     });
 
-    socket.on('chat:typing', (isTyping: boolean) => {
+    socket.on('chat:typing', (payload: boolean | { isTyping: boolean }) => {
+      const isTyping = typeof payload === 'boolean' ? payload : Boolean(payload?.isTyping);
       if (coupleId) socket.to(`couple:${coupleId}`).emit('chat:typing', { userId, isTyping });
     });
 
+    socket.on('chat:react', async (payload: { messageId: string; emoji: string }) => {
+      if (!coupleId || !payload?.messageId || !payload?.emoji) return;
+      const updated = await MessageModel.findOneAndUpdate(
+        { _id: payload.messageId, coupleId },
+        { $pull: { reactions: { userId } } },
+        { new: true },
+      );
+      if (!updated) return;
+      const withReaction = await MessageModel.findOneAndUpdate(
+        { _id: payload.messageId, coupleId },
+        { $push: { reactions: { userId, emoji: payload.emoji } } },
+        { new: true },
+      );
+      if (withReaction) io.to(`couple:${coupleId}`).emit('chat:reacted', withReaction);
+    });
+
     socket.on('chat:read', async (messageIds: string[]) => {
-      if (!coupleId || !Array.isArray(messageIds)) return;
+      if (!coupleId || !Array.isArray(messageIds) || messageIds.length === 0) return;
       const now = new Date();
       await MessageModel.updateMany({ _id: { $in: messageIds }, coupleId }, { readAt: now });
       socket.to(`couple:${coupleId}`).emit('chat:read', { messageIds, readAt: now });
@@ -136,8 +162,65 @@ export function initializeSocketServer(httpServer: HttpServer): Server {
       if (coupleId) io.to(`couple:${coupleId}`).emit('watch:reaction', { userId, emoji });
     });
 
-    // Real-time mini-games & Spotify/YouTube sync
-    for (const event of ['game:move', 'game:reset', 'game:prompt', 'game:dice', 'media:music', 'media:youtube'] as const) {
+    // Tic Tac Toe & Game Room Events
+    socket.on('game:invite', (payload: { gameType: string }, ack) => {
+      if (!coupleId) return ack?.({ success: false, error: 'No active couple' });
+      socket.to(`couple:${coupleId}`).emit('game:invite-received', { fromUserId: userId, gameType: payload?.gameType || 'tic_tac_toe' });
+      ack?.({ success: true });
+    });
+
+    socket.on('game:invite-accept', async (payload: { gameType: string }, ack) => {
+      try {
+        if (!coupleId) return ack?.({ success: false, error: 'No active couple' });
+        const session = await createOrRestoreTicTacToe(coupleId, userId);
+        io.to(`couple:${coupleId}`).emit('game:invite-accepted', { session });
+        io.to(`couple:${coupleId}`).emit('game:state', session);
+        ack?.({ success: true, session });
+      } catch (err: any) {
+        ack?.({ success: false, error: err?.message });
+      }
+    });
+
+    socket.on('game:invite-reject', () => {
+      if (coupleId) socket.to(`couple:${coupleId}`).emit('game:invite-rejected', { byUserId: userId });
+    });
+
+    socket.on('game:create', async (_payload: unknown, ack) => {
+      try {
+        if (!coupleId) return ack?.({ success: false, error: 'No active couple' });
+        const session = await createOrRestoreTicTacToe(coupleId, userId);
+        io.to(`couple:${coupleId}`).emit('game:state', session);
+        ack?.({ success: true, session });
+      } catch (err: any) {
+        ack?.({ success: false, error: err?.message });
+      }
+    });
+
+    socket.on('game:ttt:move', async (payload: { sessionId: string; index: number }, ack) => {
+      try {
+        if (!coupleId) return ack?.({ success: false, error: 'No active couple' });
+        const session = await makeTicTacToeMove(payload.sessionId, coupleId, userId, payload.index);
+        io.to(`couple:${coupleId}`).emit('game:state', session);
+        ack?.({ success: true, session });
+      } catch (err: any) {
+        socket.emit('game:error', { message: err?.message || 'Invalid move' });
+        ack?.({ success: false, error: err?.message });
+      }
+    });
+
+    socket.on('game:rematch', async (payload: { sessionId: string }, ack) => {
+      try {
+        if (!coupleId) return ack?.({ success: false, error: 'No active couple' });
+        const session = await rematchTicTacToe(payload.sessionId, coupleId, userId);
+        io.to(`couple:${coupleId}`).emit('game:rematch-accepted', { session });
+        io.to(`couple:${coupleId}`).emit('game:state', session);
+        ack?.({ success: true, session });
+      } catch (err: any) {
+        ack?.({ success: false, error: err?.message });
+      }
+    });
+
+    for (const event of ['game:prompt', 'game:dice', 'media:music', 'media:youtube'] as const) {
       socket.on(event, (payload: unknown) => {
         if (coupleId) socket.to(`couple:${coupleId}`).emit(event, payload);
       });

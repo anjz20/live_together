@@ -13,6 +13,7 @@ import { SignupScreen } from '../screens/auth/SignupScreen';
 import { SplashScreen } from '../screens/auth/SplashScreen';
 import { ChatScreen } from '../screens/chat/ChatScreen';
 import { GamesHubScreen } from '../screens/games/GamesHubScreen';
+import { TicTacToeScreen } from '../screens/games/TicTacToeScreen';
 import { HomeScreen } from '../screens/home/HomeScreen';
 import { MemoriesScreen } from '../screens/memories/MemoriesScreen';
 import { OpenWhenLettersScreen } from '../screens/memories/OpenWhenLettersScreen';
@@ -86,6 +87,7 @@ export const RootNavigator: React.FC = () => {
             <Stack.Screen name="BucketList" component={BucketListScreen} />
             <Stack.Screen name="DailyQuestions" component={DailyQuestionsScreen} />
             <Stack.Screen name="VirtualGifts" component={VirtualGiftsScreen} />
+            <Stack.Screen name="TicTacToe" component={TicTacToeScreen} />
           </>
         )}
       </Stack.Navigator>

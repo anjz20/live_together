@@ -36,7 +36,7 @@ const QUIZ_QUESTIONS = [
   { q: 'Ideal weekend together?', options: ['Road trip', 'Movie marathon', 'Cooking'] },
 ];
 
-export const GamesHubScreen: React.FC = () => {
+export const GamesHubScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { theme } = useTheme();
   const [activeGame, setActiveGame] = useState<string | null>(null);
 
@@ -98,10 +98,11 @@ export const GamesHubScreen: React.FC = () => {
   }, []);
 
   const openGame = (id: string) => {
-    setActiveGame(id);
     if (id === 'tic_tac_toe') {
-      getSocket()?.emit('game:create', { gameType: 'tic_tac_toe' });
+      navigation.navigate('TicTacToe');
+      return;
     }
+    setActiveGame(id);
   };
 
   const playCell = (idx: number) => {

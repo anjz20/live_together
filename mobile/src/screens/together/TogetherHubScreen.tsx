@@ -1,18 +1,55 @@
 import { Film, Music, Pause, Phone, Play, Radio, SkipBack, SkipForward, UserPlus, Video } from 'lucide-react-native';
-import React, { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSelector } from 'react-redux';
 import { GradientButton } from '../../components/ui/GradientButton';
+import { getSocket } from '../../services/socket';
 import { RootState } from '../../store';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Radii, Shadows, Spacing, Typography } from '../../theme/tokens';
 
 export const TogetherHubScreen: React.FC = () => {
   const { theme } = useTheme();
-  const partnerName = useSelector((s: RootState) => s.couple.partner?.displayName) || 'Liam';
-  const [playing, setPlaying] = useState(true);
+  const partnerName = useSelector((s: RootState) => s.couple.partner?.displayName) || 'Partner';
+  const [playing, setPlaying] = useState(false);
+  const [spotifyUrl, setSpotifyUrl] = useState('Midnight Lavender');
+  const [youtubeUrl, setYoutubeUrl] = useState('');
+  const [moviePlaying, setMoviePlaying] = useState(false);
+
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket) return;
+
+    const onMusic = (data: { playing: boolean; track?: string }) => {
+      setPlaying(data.playing);
+      if (data.track) setSpotifyUrl(data.track);
+    };
+    const onYoutube = (data: { playing: boolean; url?: string }) => {
+      setMoviePlaying(data.playing);
+      if (data.url !== undefined) setYoutubeUrl(data.url);
+    };
+
+    socket.on('media:music', onMusic);
+    socket.on('media:youtube', onYoutube);
+    return () => {
+      socket.off('media:music', onMusic);
+      socket.off('media:youtube', onYoutube);
+    };
+  }, []);
+
+  const toggleMusic = () => {
+    const next = !playing;
+    setPlaying(next);
+    getSocket()?.emit('media:music', { playing: next, track: spotifyUrl });
+  };
+
+  const toggleYoutube = () => {
+    const next = !moviePlaying;
+    setMoviePlaying(next);
+    getSocket()?.emit('media:youtube', { playing: next, url: youtubeUrl });
+  };
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: '#FDF9FC' }]} edges={['top']}>
@@ -20,17 +57,17 @@ export const TogetherHubScreen: React.FC = () => {
         <View>
           <Text style={[styles.title, { color: theme.colors.text }]}>Together</Text>
           <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
-            Listen, watch, and talk in real time
+            Listen on Spotify, watch YouTube, and talk in real time
           </Text>
         </View>
 
-        {/* Listen Together Card */}
+        {/* Listen Together (Spotify Sync) */}
         <LinearGradient colors={['#3C234B', '#281633']} style={[styles.musicCard, Shadows.soft]}>
           <View style={styles.musicTop}>
-            <Text style={styles.musicLabel}>Listen together</Text>
+            <Text style={styles.musicLabel}>Spotify • Listen together</Text>
             <View style={styles.syncedPill}>
               <Radio size={12} color="#E6D5FF" />
-              <Text style={styles.syncedText}>Synced</Text>
+              <Text style={styles.syncedText}>{playing ? 'Playing' : 'Synced'}</Text>
             </View>
           </View>
 
@@ -39,54 +76,66 @@ export const TogetherHubScreen: React.FC = () => {
               <Music size={22} color="#FFFFFF" />
             </LinearGradient>
             <View style={{ flex: 1 }}>
-              <Text style={styles.trackTitle}>Midnight Lavender</Text>
-              <Text style={styles.trackSub}>Shared playlist • Late Night Drive</Text>
+              <TextInput
+                value={spotifyUrl}
+                onChangeText={setSpotifyUrl}
+                placeholder="Paste Spotify track or playlist..."
+                placeholderTextColor="rgba(255,255,255,0.5)"
+                style={styles.trackInput}
+              />
+              <Text style={styles.trackSub}>Shared Spotify session</Text>
             </View>
           </View>
 
           <View style={styles.progressTrack}>
-            <View style={styles.progressFill} />
-          </View>
-          <View style={styles.timeRow}>
-            <Text style={styles.timeText}>1:48</Text>
-            <Text style={styles.timeText}>3:12</Text>
+            <View style={[styles.progressFill, { width: playing ? '65%' : '30%' }]} />
           </View>
 
           <View style={styles.controls}>
-            <TouchableOpacity onPress={() => Alert.alert('Music Room', 'Previous track')}>
+            <TouchableOpacity onPress={() => getSocket()?.emit('media:music', { playing, track: spotifyUrl })}>
               <SkipBack size={20} color="#FFFFFF" />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.playCircle} onPress={() => setPlaying(!playing)}>
+            <TouchableOpacity style={styles.playCircle} onPress={toggleMusic}>
               {playing ? <Pause size={20} color="#281633" /> : <Play size={20} color="#281633" />}
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => Alert.alert('Music Room', 'Next track')}>
+            <TouchableOpacity onPress={() => getSocket()?.emit('media:music', { playing, track: spotifyUrl })}>
               <SkipForward size={20} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
         </LinearGradient>
 
-        {/* Watch Together Card */}
+        {/* Watch Together (YouTube Sync) */}
         <View style={[styles.watchCard, Shadows.card]}>
           <LinearGradient colors={['#2C1E38', '#5A3A6E']} style={styles.movieBanner}>
             <Film size={30} color="#F5E9FF" />
+            {moviePlaying && <Text style={styles.liveBadge}>● SYNCED YOUTUBE</Text>}
           </LinearGradient>
           <View style={styles.watchBody}>
             <View style={styles.watchHeader}>
               <View>
-                <Text style={[styles.watchTitle, { color: theme.colors.text }]}>Watch together</Text>
-                <Text style={[styles.watchSub, { color: theme.colors.textSecondary }]}>Past Lives • Room ready</Text>
+                <Text style={[styles.watchTitle, { color: theme.colors.text }]}>YouTube • Watch together</Text>
+                <Text style={[styles.watchSub, { color: theme.colors.textSecondary }]}>
+                  {moviePlaying ? 'Playing in sync' : 'Paste a YouTube link below'}
+                </Text>
               </View>
               <TouchableOpacity
                 style={styles.invitePill}
-                onPress={() => Alert.alert('Invite', `Invited ${partnerName} to movie night!`)}
+                onPress={() => Alert.alert('Invite', `Invited ${partnerName} to watch YouTube together!`)}
               >
                 <UserPlus size={13} color="#7B3FE4" />
                 <Text style={styles.inviteText}>Invite</Text>
               </TouchableOpacity>
             </View>
+            <TextInput
+              value={youtubeUrl}
+              onChangeText={setYoutubeUrl}
+              placeholder="https://youtube.com/watch?v=..."
+              placeholderTextColor={theme.colors.textSecondary}
+              style={[styles.urlInput, { color: theme.colors.text, borderColor: theme.colors.border }]}
+            />
             <GradientButton
-              title="Start movie night"
-              onPress={() => Alert.alert('Watch Room', 'Private movie room ready!')}
+              title={moviePlaying ? 'Pause YouTube sync' : 'Start YouTube party'}
+              onPress={toggleYoutube}
             />
           </View>
         </View>
@@ -140,17 +189,16 @@ const styles = StyleSheet.create({
   syncedText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
   trackRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   albumArt: { width: 54, height: 54, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  trackTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
+  trackInput: { color: '#FFFFFF', fontSize: 16, fontWeight: '700', padding: 0 },
   trackSub: { color: 'rgba(255,255,255,0.72)', fontSize: 12, marginTop: 2 },
   progressTrack: { height: 4, backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 2, overflow: 'hidden' },
-  progressFill: { width: '58%', height: '100%', backgroundColor: '#E65D8E', borderRadius: 2 },
-  timeRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -8 },
-  timeText: { color: 'rgba(255,255,255,0.65)', fontSize: 11 },
+  progressFill: { height: '100%', backgroundColor: '#E65D8E', borderRadius: 2 },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 28, marginTop: 2 },
   playCircle: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   watchCard: { backgroundColor: '#FFFFFF', borderRadius: Radii.xl, overflow: 'hidden' },
-  movieBanner: { height: 120, alignItems: 'center', justifyContent: 'center' },
-  watchBody: { padding: Spacing.md, gap: 14 },
+  movieBanner: { height: 110, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  liveBadge: { color: '#FF7EB3', fontSize: 11, fontWeight: '800', letterSpacing: 1 },
+  watchBody: { padding: Spacing.md, gap: 12 },
   watchHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   watchTitle: { ...Typography.h3, fontSize: 17, fontWeight: '700' },
   watchSub: { ...Typography.caption, fontSize: 12, marginTop: 2 },
@@ -164,6 +212,7 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
   },
   inviteText: { color: '#7B3FE4', fontWeight: '700', fontSize: 12 },
+  urlInput: { borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13 },
   callRow: { flexDirection: 'row', gap: 12 },
   callCard: { flex: 1, backgroundColor: '#FFFFFF', borderRadius: Radii.xl, padding: Spacing.md, gap: 6 },
   callIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },

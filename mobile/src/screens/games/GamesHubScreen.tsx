@@ -1,4 +1,4 @@
-import { Dices, Flame, Grid3X3, HelpCircle, Scale, Sparkles, Trophy } from 'lucide-react-native';
+import { Dices, Flame, Grid3X3, HelpCircle, Scale, Sparkles, Trophy, X } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
@@ -8,19 +8,56 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { BrandColors, Radii, Shadows, Spacing, Typography } from '../../theme/tokens';
 
 const GAMES = [
-  { id: 'tic_tac_toe', title: 'Tic Tac Toe', desc: 'Hearts vs. stars', icon: Grid3X3, bg: '#FCEAF2', color: '#E65D8E', featured: true },
-  { id: 'truth_or_dare', title: 'Truth or Dare', desc: 'Playful & deep prompts', icon: Flame, bg: '#F2EAFF', color: '#7B3FE4', featured: false },
-  { id: 'would_you_rather', title: 'Would You Rather', desc: 'Compare choices live', icon: Scale, bg: '#F2EAFF', color: '#7B3FE4', featured: false },
-  { id: 'couple_quiz', title: 'Couple Quiz', desc: 'Test your compatibility', icon: HelpCircle, bg: '#FCEAF2', color: '#E65D8E', featured: false },
-  { id: 'who_knows_whom', title: 'Who Knows Better?', desc: "Guess each other's picks", icon: Sparkles, bg: '#F2EAFF', color: '#7B3FE4', featured: false },
-  { id: 'ludo', title: 'Ludo', desc: 'Classic board race', icon: Dices, bg: '#F2EAFF', color: '#7B3FE4', featured: false },
+  { id: 'tic_tac_toe', title: 'Tic Tac Toe', desc: 'Hearts vs. stars', icon: Grid3X3, bg: '#FCEAF2', color: '#E65D8E' },
+  { id: 'truth_or_dare', title: 'Truth or Dare', desc: 'Playful & deep prompts', icon: Flame, bg: '#F2EAFF', color: '#7B3FE4' },
+  { id: 'would_you_rather', title: 'Would You Rather', desc: 'Compare choices live', icon: Scale, bg: '#F2EAFF', color: '#7B3FE4' },
+  { id: 'couple_quiz', title: 'Couple Quiz', desc: 'Test your compatibility', icon: HelpCircle, bg: '#FCEAF2', color: '#E65D8E' },
+  { id: 'who_knows_whom', title: 'Who Knows Better?', desc: "Guess each other's picks", icon: Sparkles, bg: '#F2EAFF', color: '#7B3FE4' },
+  { id: 'ludo', title: 'Ludo', desc: 'Classic board race', icon: Dices, bg: '#F2EAFF', color: '#7B3FE4' },
+];
+
+const TRUTHS = [
+  'What was your first impression of me?',
+  'Which moment together made you fall harder?',
+  'What is one thing I do that always makes you smile?',
+];
+const DARES = [
+  'Send a 10-second voice note saying why you miss me.',
+  'Share your favorite selfie of us in Chat right now.',
+  'Plan our next virtual date night for this weekend.',
+];
+const WYR_PROMPTS = [
+  ['Cozy movie night in', 'Midnight drive with music'],
+  ['Sunrise coffee together', 'Sunset beach walk'],
+  ['Cook dinner together', 'Order favorite takeout'],
+];
+const QUIZ_QUESTIONS = [
+  { q: 'What is our go-to comfort food?', options: ['Pizza', 'Ramen', 'Ice Cream'] },
+  { q: 'Ideal weekend together?', options: ['Road trip', 'Movie marathon', 'Cooking'] },
 ];
 
 export const GamesHubScreen: React.FC = () => {
   const { theme } = useTheme();
   const [activeGame, setActiveGame] = useState<string | null>(null);
+
+  // Tic Tac Toe
   const [board, setBoard] = useState<(string | null)[]>(Array(9).fill(null));
   const [turn, setTurn] = useState<'X' | 'O'>('X');
+
+  // Truth or Dare
+  const [promptText, setPromptText] = useState<string>('Tap Truth or Dare to draw a card!');
+
+  // Would You Rather
+  const [wyrIndex, setWyrIndex] = useState(0);
+  const [wyrChoice, setWyrChoice] = useState<string | null>(null);
+
+  // Quiz / Who Knows Better
+  const [quizIdx, setQuizIdx] = useState(0);
+  const [quizScore, setQuizScore] = useState(0);
+
+  // Ludo
+  const [dice, setDice] = useState(6);
+  const [ludoSteps, setLudoSteps] = useState({ me: 0, partner: 0 });
 
   useEffect(() => {
     const socket = getSocket();
@@ -41,11 +78,21 @@ export const GamesHubScreen: React.FC = () => {
       setTurn('X');
     };
 
+    const onPrompt = (data: { text: string }) => setPromptText(data.text);
+    const onDice = (data: { roll: number }) => {
+      setDice(data.roll);
+      setLudoSteps((prev) => ({ ...prev, partner: Math.min(20, prev.partner + data.roll) }));
+    };
+
     socket.on('game:move', onMove);
     socket.on('game:reset', onReset);
+    socket.on('game:prompt', onPrompt);
+    socket.on('game:dice', onDice);
     return () => {
       socket.off('game:move', onMove);
       socket.off('game:reset', onReset);
+      socket.off('game:prompt', onPrompt);
+      socket.off('game:dice', onDice);
     };
   }, []);
 
@@ -64,6 +111,20 @@ export const GamesHubScreen: React.FC = () => {
     getSocket()?.emit('game:reset', { gameId: 'tic_tac_toe' });
   };
 
+  const drawPrompt = (type: 'truth' | 'dare') => {
+    const list = type === 'truth' ? TRUTHS : DARES;
+    const text = list[Math.floor(Math.random() * list.length)];
+    setPromptText(text);
+    getSocket()?.emit('game:prompt', { text });
+  };
+
+  const rollDice = () => {
+    const roll = Math.floor(Math.random() * 6) + 1;
+    setDice(roll);
+    setLudoSteps((prev) => ({ ...prev, me: Math.min(20, prev.me + roll) }));
+    getSocket()?.emit('game:dice', { roll });
+  };
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: '#FDF9FC' }]} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -76,34 +137,109 @@ export const GamesHubScreen: React.FC = () => {
           </View>
           <View style={styles.scorePill}>
             <Trophy size={14} color="#7B3FE4" />
-            <Text style={styles.scoreText}>14–12</Text>
+            <Text style={styles.scoreText}>Live</Text>
           </View>
         </View>
 
-        {activeGame === 'tic_tac_toe' && (
+        {activeGame && (
           <View style={[styles.boardCard, Shadows.card]}>
-            <Text style={[styles.gameHeader, { color: '#7B3FE4' }]}>Tic Tac Toe — Turn: {turn}</Text>
-            <View style={styles.grid}>
-              {board.map((cell, i) => (
-                <TouchableOpacity
-                  key={i}
-                  onPress={() => playCell(i)}
-                  style={[styles.cell, { borderColor: theme.colors.border }]}
-                >
-                  <Text style={[styles.cellText, { color: theme.colors.text }]}>{cell || ''}</Text>
-                </TouchableOpacity>
-              ))}
+            <View style={styles.activeHeader}>
+              <Text style={[styles.gameHeader, { color: '#7B3FE4' }]}>
+                {GAMES.find((g) => g.id === activeGame)?.title}
+              </Text>
+              <TouchableOpacity onPress={() => setActiveGame(null)}>
+                <X size={20} color={theme.colors.textSecondary} />
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity onPress={resetBoard} style={styles.resetBtn}>
-              <Text style={{ color: '#7B3FE4', fontWeight: '700' }}>Reset Board</Text>
-            </TouchableOpacity>
+
+            {activeGame === 'tic_tac_toe' && (
+              <>
+                <Text style={[styles.turnText, { color: theme.colors.textSecondary }]}>Turn: {turn}</Text>
+                <View style={styles.grid}>
+                  {board.map((cell, i) => (
+                    <TouchableOpacity key={i} onPress={() => playCell(i)} style={[styles.cell, { borderColor: theme.colors.border }]}>
+                      <Text style={[styles.cellText, { color: cell === 'X' ? '#7B3FE4' : '#E65D8E' }]}>{cell || ''}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <TouchableOpacity onPress={resetBoard} style={styles.resetBtn}>
+                  <Text style={{ color: '#7B3FE4', fontWeight: '700' }}>Reset Board</Text>
+                </TouchableOpacity>
+              </>
+            )}
+
+            {activeGame === 'truth_or_dare' && (
+              <View style={styles.gameBody}>
+                <Text style={[styles.promptBox, { color: theme.colors.text }]}>{promptText}</Text>
+                <View style={styles.rowBtns}>
+                  <TouchableOpacity style={[styles.choiceBtn, { backgroundColor: '#F2EAFF' }]} onPress={() => drawPrompt('truth')}>
+                    <Text style={{ color: '#7B3FE4', fontWeight: '700' }}>Truth</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[styles.choiceBtn, { backgroundColor: '#FCEAF2' }]} onPress={() => drawPrompt('dare')}>
+                    <Text style={{ color: '#E65D8E', fontWeight: '700' }}>Dare</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+
+            {activeGame === 'would_you_rather' && (
+              <View style={styles.gameBody}>
+                {WYR_PROMPTS[wyrIndex].map((opt) => (
+                  <TouchableOpacity
+                    key={opt}
+                    style={[styles.optionCard, wyrChoice === opt && styles.optionSelected]}
+                    onPress={() => setWyrChoice(opt)}
+                  >
+                    <Text style={{ color: theme.colors.text, fontWeight: '600' }}>{opt}</Text>
+                  </TouchableOpacity>
+                ))}
+                <TouchableOpacity
+                  onPress={() => {
+                    setWyrChoice(null);
+                    setWyrIndex((wyrIndex + 1) % WYR_PROMPTS.length);
+                  }}
+                >
+                  <Text style={{ color: '#7B3FE4', fontWeight: '700', marginTop: 6 }}>Next Question →</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {(activeGame === 'couple_quiz' || activeGame === 'who_knows_whom') && (
+              <View style={styles.gameBody}>
+                <Text style={[styles.promptBox, { color: theme.colors.text }]}>{QUIZ_QUESTIONS[quizIdx].q}</Text>
+                {QUIZ_QUESTIONS[quizIdx].options.map((opt) => (
+                  <TouchableOpacity
+                    key={opt}
+                    style={styles.optionCard}
+                    onPress={() => {
+                      setQuizScore((s) => s + 1);
+                      setQuizIdx((quizIdx + 1) % QUIZ_QUESTIONS.length);
+                    }}
+                  >
+                    <Text style={{ color: theme.colors.text, fontWeight: '600' }}>{opt}</Text>
+                  </TouchableOpacity>
+                ))}
+                <Text style={{ color: '#7B3FE4', fontWeight: '700' }}>Score: {quizScore}</Text>
+              </View>
+            )}
+
+            {activeGame === 'ludo' && (
+              <View style={styles.gameBody}>
+                <Text style={[styles.promptBox, { color: theme.colors.text }]}>
+                  You: {ludoSteps.me}/20  •  Partner: {ludoSteps.partner}/20
+                </Text>
+                <TouchableOpacity style={[styles.choiceBtn, { backgroundColor: '#7B3FE4', paddingHorizontal: 28 }]} onPress={rollDice}>
+                  <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Roll Dice (Last: {dice})</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
         )}
 
         <View style={styles.cardsGrid}>
           {GAMES.map((g) => {
             const Icon = g.icon;
-            const isSelected = activeGame === g.id || (activeGame === null && g.featured);
+            const isSelected = activeGame === g.id;
             return (
               <View key={g.id} style={[styles.card, Shadows.card]}>
                 <View style={[styles.iconBox, { backgroundColor: g.bg }]}>
@@ -120,7 +256,7 @@ export const GamesHubScreen: React.FC = () => {
                       end={{ x: 1, y: 0 }}
                       style={styles.playBtn}
                     >
-                      <Text style={styles.playBtnTextActive}>Play together</Text>
+                      <Text style={styles.playBtnTextActive}>Playing</Text>
                     </LinearGradient>
                   ) : (
                     <View style={[styles.playBtn, styles.playBtnSoft]}>
@@ -169,10 +305,18 @@ const styles = StyleSheet.create({
   playBtnSoft: { backgroundColor: '#EAD9FF' },
   playBtnTextActive: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
   playBtnTextSoft: { color: '#38263D', fontWeight: '700', fontSize: 13 },
-  boardCard: { backgroundColor: '#FFFFFF', borderRadius: Radii.xl, padding: Spacing.md, alignItems: 'center' },
-  gameHeader: { ...Typography.h3, marginBottom: 12 },
+  boardCard: { backgroundColor: '#FFFFFF', borderRadius: Radii.xl, padding: Spacing.md, alignItems: 'center', gap: 10 },
+  activeHeader: { flexDirection: 'row', width: '100%', justifyContent: 'space-between', alignItems: 'center' },
+  gameHeader: { ...Typography.h3, fontSize: 17, fontWeight: '700' },
+  turnText: { fontSize: 13, fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', width: 210 },
   cell: { width: 70, height: 70, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   cellText: { fontSize: 28, fontWeight: '800' },
-  resetBtn: { marginTop: 12 },
+  resetBtn: { marginTop: 6 },
+  gameBody: { width: '100%', alignItems: 'center', gap: 10, paddingVertical: 6 },
+  promptBox: { fontSize: 15, fontWeight: '600', textAlign: 'center', lineHeight: 22 },
+  rowBtns: { flexDirection: 'row', gap: 12 },
+  choiceBtn: { paddingHorizontal: 22, paddingVertical: 10, borderRadius: Radii.pill },
+  optionCard: { width: '100%', padding: 12, borderRadius: Radii.md, backgroundColor: '#F7F2FA', alignItems: 'center' },
+  optionSelected: { borderWidth: 1.5, borderColor: '#7B3FE4', backgroundColor: '#F2EAFF' },
 });

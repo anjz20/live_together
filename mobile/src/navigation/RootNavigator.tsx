@@ -5,6 +5,7 @@ import { Camera, Gamepad2, Heart, Home, MessageCircle } from 'lucide-react-nativ
 import React, { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { FloatingTabBar } from '../components/navigation/FloatingTabBar';
+import { connectSocket, disconnectSocket } from '../services/socket';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { OnboardingScreen } from '../screens/auth/OnboardingScreen';
@@ -53,6 +54,15 @@ export const RootNavigator: React.FC = () => {
     const t = setTimeout(() => setShowSplash(false), 1400);
     return () => clearTimeout(t);
   }, []);
+
+  useEffect(() => {
+    if (isAuthenticated && coupleId) {
+      connectSocket();
+    }
+    return () => {
+      disconnectSocket();
+    };
+  }, [isAuthenticated, coupleId]);
 
   if (showSplash) return <SplashScreen />;
   if (!isAuthenticated && showOnboarding) return <OnboardingScreen onDone={() => setShowOnboarding(false)} />;

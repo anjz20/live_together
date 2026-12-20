@@ -136,6 +136,13 @@ export function initializeSocketServer(httpServer: HttpServer): Server {
       if (coupleId) io.to(`couple:${coupleId}`).emit('watch:reaction', { userId, emoji });
     });
 
+    // Real-time mini-games & Spotify/YouTube sync
+    for (const event of ['game:move', 'game:reset', 'game:prompt', 'game:dice', 'media:music', 'media:youtube'] as const) {
+      socket.on(event, (payload: unknown) => {
+        if (coupleId) socket.to(`couple:${coupleId}`).emit(event, payload);
+      });
+    }
+
     // WebRTC Call signaling
     socket.on('call:offer', async (payload: { type: 'audio' | 'video'; sdp: unknown; receiverId: string }) => {
       if (!coupleId) return;

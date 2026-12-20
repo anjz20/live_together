@@ -17,6 +17,7 @@ export const TogetherHubScreen: React.FC = () => {
   const [spotifyUrl, setSpotifyUrl] = useState('Midnight Lavender');
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [moviePlaying, setMoviePlaying] = useState(false);
+  const [activeCall, setActiveCall] = useState<{ type: 'audio' | 'video'; status: string } | null>(null);
 
   useEffect(() => {
     const socket = getSocket();
@@ -30,14 +31,37 @@ export const TogetherHubScreen: React.FC = () => {
       setMoviePlaying(data.playing);
       if (data.url !== undefined) setYoutubeUrl(data.url);
     };
+    const onIncomingCall = (data: { callId: string; type: 'audio' | 'video' }) => {
+      Alert.alert(
+        `Incoming ${data.type === 'video' ? 'Video' : 'Audio'} Call`,
+        `${partnerName} is calling you...`,
+        [
+          { text: 'Decline', style: 'cancel' },
+          {
+            text: 'Accept',
+            onPress: () => {
+              socket.emit('call:answer', { callId: data.callId, sdp: null });
+              setActiveCall({ type: data.type, status: 'Connected' });
+            },
+          },
+        ],
+      );
+    };
+    const onCallAnswered = () => {
+      setActiveCall((prev) => (prev ? { ...prev, status: 'Connected' } : null));
+    };
 
     socket.on('media:music', onMusic);
     socket.on('media:youtube', onYoutube);
+    socket.on('call:incoming', onIncomingCall);
+    socket.on('call:answered', onCallAnswered);
     return () => {
       socket.off('media:music', onMusic);
       socket.off('media:youtube', onYoutube);
+      socket.off('call:incoming', onIncomingCall);
+      socket.off('call:answered', onCallAnswered);
     };
-  }, []);
+  }, [partnerName]);
 
   const toggleMusic = () => {
     const next = !playing;
@@ -49,6 +73,11 @@ export const TogetherHubScreen: React.FC = () => {
     const next = !moviePlaying;
     setMoviePlaying(next);
     getSocket()?.emit('media:youtube', { playing: next, url: youtubeUrl });
+  };
+
+  const startCall = (type: 'audio' | 'video') => {
+    setActiveCall({ type, status: `Calling ${partnerName}...` });
+    getSocket()?.emit('call:offer', { type, sdp: null, receiverId: partnerName });
   };
 
   return (
@@ -141,10 +170,20 @@ export const TogetherHubScreen: React.FC = () => {
         </View>
 
         {/* Audio & Video Call Cards */}
+        {activeCall && (
+          <View style={[styles.callBanner, Shadows.card]}>
+            <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>
+              {activeCall.type === 'video' ? 'Video Call' : 'Audio Call'} • {activeCall.status}
+            </Text>
+            <TouchableOpacity onPress={() => setActiveCall(null)} style={styles.endCallBtn}>
+              <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>End</Text>
+            </TouchableOpacity>
+          </View>
+        )}
         <View style={styles.callRow}>
           <TouchableOpacity
             style={[styles.callCard, Shadows.card]}
-            onPress={() => Alert.alert('Audio Call', `Calling ${partnerName}...`)}
+            onPress={() => startCall('audio')}
           >
             <View style={[styles.callIcon, { backgroundColor: '#FCEAF2' }]}>
               <Phone size={20} color="#E65D8E" />
@@ -155,7 +194,7 @@ export const TogetherHubScreen: React.FC = () => {
 
           <TouchableOpacity
             style={[styles.callCard, Shadows.card]}
-            onPress={() => Alert.alert('Video Call', `Starting HD video call with ${partnerName}...`)}
+            onPress={() => startCall('video')}
           >
             <View style={[styles.callIcon, { backgroundColor: '#F2EAFF' }]}>
               <Video size={20} color="#7B3FE4" />
@@ -218,4 +257,14 @@ const styles = StyleSheet.create({
   callIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   callTitle: { ...Typography.h3, fontSize: 15, fontWeight: '700' },
   callSub: { ...Typography.caption, fontSize: 12 },
+  callBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#7B3FE4',
+    borderRadius: Radii.xl,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  endCallBtn: { backgroundColor: '#D6335C', paddingHorizontal: 14, paddingVertical: 6, borderRadius: Radii.pill },
 });

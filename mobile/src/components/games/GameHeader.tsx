@@ -29,5 +29,5 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', flex: 1 },
   title: { ...Typography.h3, fontSize: 17, fontWeight: '800', color: '#38263D' },
   subtitle: { ...Typography.caption, fontSize: 12, color: '#7A6C82' },
-  right: { width: 38, alignItems: 'flex-end' },
+  right: { minWidth: 72, alignItems: 'flex-end' },
 });

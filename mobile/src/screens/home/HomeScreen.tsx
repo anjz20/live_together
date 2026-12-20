@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ImageBackground, ScrollView, StatusBar, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSelector } from 'react-redux';
 import { DailyQuestionCard } from '../../components/home/DailyQuestionCard';
 import { HomeHeader } from '../../components/home/HomeHeader';
 import { OurLittleWorldSection } from '../../components/home/OurLittleWorldSection';
 import { QuickActionsRow } from '../../components/home/QuickActionsRow';
-import { TodaysActivitySection } from '../../components/home/TodaysActivitySection';
 import { TogetherCounterCard } from '../../components/home/TogetherCounterCard';
 import { api } from '../../services/api';
 import { RootState } from '../../store';
@@ -79,38 +78,41 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const partnerStatus = couple.partner?.isOnline ? 'online' : 'offline';
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <HomeHeader
-          greeting={getGreeting()}
-          partnerName={partnerName}
-          partnerStatus={partnerStatus}
-          isOnline={Boolean(couple.partner?.isOnline)}
-          userName={user?.displayName || 'Me'}
-          onOpenSettings={() => navigation.navigate('Settings')}
-        />
-        <TogetherCounterCard daysTogether={daysTogether} daysToAnniversary={daysToAnniversary} />
-        <QuickActionsRow onNavigate={(tab) => navigation.navigate(tab)} />
-        <DailyQuestionCard
-          question={dailyQuestion}
-          partnerName={partnerName}
-          partnerAnswered={partnerAnswered}
-          onAnswer={() => navigation.navigate('DailyQuestions')}
-        />
-        <TodaysActivitySection onNavigate={(screen) => navigation.navigate(screen)} />
-        <OurLittleWorldSection
-          recentMemoryTitle={recentMemoryTitle}
-          bucketDone={bucketStats.done}
-          bucketTotal={bucketStats.total}
-          nextBucketTitle={bucketStats.next}
-          onNavigate={(screen) => navigation.navigate(screen)}
-        />
-      </ScrollView>
-    </SafeAreaView>
+    <ImageBackground source={require('../../assets/home-bg.jpg')} style={styles.container} resizeMode="cover">
+      <StatusBar translucent backgroundColor="transparent" barStyle="dark-content" />
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          <HomeHeader
+            greeting={getGreeting()}
+            partnerName={partnerName}
+            partnerStatus={partnerStatus}
+            isOnline={Boolean(couple.partner?.isOnline)}
+            userName={user?.displayName || 'Me'}
+            onOpenSettings={() => navigation.navigate('Settings')}
+          />
+          <TogetherCounterCard daysTogether={daysTogether} daysToAnniversary={daysToAnniversary} />
+          <QuickActionsRow onNavigate={(tab) => navigation.navigate(tab)} />
+          <DailyQuestionCard
+            question={dailyQuestion}
+            partnerName={partnerName}
+            partnerAnswered={partnerAnswered}
+            onAnswer={() => navigation.navigate('DailyQuestions')}
+          />
+          <OurLittleWorldSection
+            recentMemoryTitle={recentMemoryTitle}
+            bucketDone={bucketStats.done}
+            bucketTotal={bucketStats.total}
+            nextBucketTitle={bucketStats.next}
+            onNavigate={(screen) => navigation.navigate(screen)}
+          />
+        </ScrollView>
+      </SafeAreaView>
+    </ImageBackground>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FDF9FC' },
-  scroll: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 120, gap: 24 },
+  container: { flex: 1 },
+  safe: { flex: 1 },
+  scroll: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 120, gap: 28 },
 });

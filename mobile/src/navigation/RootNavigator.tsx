@@ -3,9 +3,11 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Camera, Gamepad2, Heart, Home, MessageCircle } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { FloatingTabBar } from '../components/navigation/FloatingTabBar';
+import { api } from '../services/api';
 import { connectSocket, disconnectSocket } from '../services/socket';
+import { setCoupleData } from '../store/coupleSlice';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { OnboardingScreen } from '../screens/auth/OnboardingScreen';
@@ -50,6 +52,7 @@ function MainTabs() {
 }
 
 export const RootNavigator: React.FC = () => {
+  const dispatch = useDispatch();
   const { isAuthenticated, user } = useSelector((s: RootState) => s.auth);
   const coupleId = useSelector((s: RootState) => s.couple.id) || user?.coupleId;
   const [showSplash, setShowSplash] = useState(true);
@@ -63,11 +66,27 @@ export const RootNavigator: React.FC = () => {
   useEffect(() => {
     if (isAuthenticated && coupleId) {
       connectSocket();
+      api
+        .get('/couples/me')
+        .then((res) => {
+          const c = res.data.data;
+          if (!c) return;
+          const partner = c.members?.find((m: any) => m._id !== user?.id);
+          dispatch(
+            setCoupleData({
+              id: c._id,
+              relationshipStartDate: c.relationshipStartDate,
+              anniversaryDate: c.anniversaryDate,
+              partner,
+            }),
+          );
+        })
+        .catch(() => {});
     }
     return () => {
       disconnectSocket();
     };
-  }, [isAuthenticated, coupleId]);
+  }, [isAuthenticated, coupleId, dispatch, user?.id]);
 
   if (showSplash) return <SplashScreen />;
   if (!isAuthenticated && showOnboarding) return <OnboardingScreen onDone={() => setShowOnboarding(false)} />;

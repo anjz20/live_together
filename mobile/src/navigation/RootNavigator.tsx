@@ -13,8 +13,12 @@ import { ChatScreen } from '../screens/chat/ChatScreen';
 import { GamesHubScreen } from '../screens/games/GamesHubScreen';
 import { HomeScreen } from '../screens/home/HomeScreen';
 import { MemoriesScreen } from '../screens/memories/MemoriesScreen';
+import { OpenWhenLettersScreen } from '../screens/memories/OpenWhenLettersScreen';
 import { PairingScreen } from '../screens/pairing/PairingScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
+import { BucketListScreen } from '../screens/together/BucketListScreen';
+import { DailyQuestionsScreen } from '../screens/together/DailyQuestionsScreen';
+import { VirtualGiftsScreen } from '../screens/together/VirtualGiftsScreen';
 import { TogetherHubScreen } from '../screens/together/TogetherHubScreen';
 import { RootState } from '../store';
 import { useTheme } from '../theme/ThemeProvider';
@@ -86,6 +90,10 @@ export const RootNavigator: React.FC = () => {
           <>
             <Stack.Screen name="MainTabs" component={MainTabs} />
             <Stack.Screen name="Settings" component={SettingsScreen} />
+            <Stack.Screen name="OpenWhenLetters" component={OpenWhenLettersScreen} />
+            <Stack.Screen name="BucketList" component={BucketListScreen} />
+            <Stack.Screen name="DailyQuestions" component={DailyQuestionsScreen} />
+            <Stack.Screen name="VirtualGifts" component={VirtualGiftsScreen} />
           </>
         )}
       </Stack.Navigator>

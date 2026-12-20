@@ -1,17 +1,18 @@
-import { Dices, Flame, Grid3X3, HeartHandshake, HelpCircle, Sparkles } from 'lucide-react-native';
+import { Dices, Flame, Grid3X3, HelpCircle, Scale, Sparkles, Trophy } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../theme/ThemeProvider';
-import { Radii, Spacing, Typography } from '../../theme/tokens';
+import { BrandColors, Radii, Shadows, Spacing, Typography } from '../../theme/tokens';
 
 const GAMES = [
-  { id: 'tic_tac_toe', title: 'Tic Tac Toe', desc: 'Classic 3x3 real-time duel', icon: Grid3X3 },
-  { id: 'truth_or_dare', title: 'Truth or Dare', desc: 'Romantic & fun prompts', icon: Flame },
-  { id: 'would_you_rather', title: 'Would You Rather?', desc: 'Reveal answers together', icon: Sparkles },
-  { id: 'couple_quiz', title: 'Couple Quiz', desc: 'Test how well you know each other', icon: HelpCircle },
-  { id: 'who_knows_whom', title: 'Who Knows Whom Better?', desc: 'Personalized scoreboard', icon: HeartHandshake },
-  { id: 'ludo', title: 'Ludo', desc: 'Roll dice & race home', icon: Dices },
+  { id: 'tic_tac_toe', title: 'Tic Tac Toe', desc: 'Hearts vs. stars', icon: Grid3X3, bg: '#FCEAF2', color: '#E65D8E', featured: true },
+  { id: 'truth_or_dare', title: 'Truth or Dare', desc: 'Playful & deep prompts', icon: Flame, bg: '#F2EAFF', color: '#7B3FE4', featured: false },
+  { id: 'would_you_rather', title: 'Would You Rather', desc: 'Compare choices live', icon: Scale, bg: '#F2EAFF', color: '#7B3FE4', featured: false },
+  { id: 'couple_quiz', title: 'Couple Quiz', desc: 'Test your compatibility', icon: HelpCircle, bg: '#FCEAF2', color: '#E65D8E', featured: false },
+  { id: 'who_knows_whom', title: 'Who Knows Better?', desc: "Guess each other's picks", icon: Sparkles, bg: '#F2EAFF', color: '#7B3FE4', featured: false },
+  { id: 'ludo', title: 'Ludo', desc: 'Classic board race', icon: Dices, bg: '#F2EAFF', color: '#7B3FE4', featured: false },
 ];
 
 export const GamesHubScreen: React.FC = () => {
@@ -29,16 +30,24 @@ export const GamesHubScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={[styles.title, { color: theme.colors.text }]}>Play Together</Text>
-        <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
-          Real-time multiplayer games for two
-        </Text>
+    <SafeAreaView style={[styles.container, { backgroundColor: '#FDF9FC' }]} edges={['top']}>
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <View style={styles.headerRow}>
+          <View>
+            <Text style={[styles.title, { color: theme.colors.text }]}>Play together</Text>
+            <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
+              6 mini-games synced live for two
+            </Text>
+          </View>
+          <View style={styles.scorePill}>
+            <Trophy size={14} color="#7B3FE4" />
+            <Text style={styles.scoreText}>14–12</Text>
+          </View>
+        </View>
 
         {activeGame === 'tic_tac_toe' && (
-          <View style={[styles.boardCard, { backgroundColor: theme.colors.card, borderColor: theme.colors.border }]}>
-            <Text style={[styles.gameHeader, { color: theme.colors.primary }]}>Tic Tac Toe — Turn: {turn}</Text>
+          <View style={[styles.boardCard, Shadows.card]}>
+            <Text style={[styles.gameHeader, { color: '#7B3FE4' }]}>Tic Tac Toe — Turn: {turn}</Text>
             <View style={styles.grid}>
               {board.map((cell, i) => (
                 <TouchableOpacity
@@ -51,28 +60,40 @@ export const GamesHubScreen: React.FC = () => {
               ))}
             </View>
             <TouchableOpacity onPress={() => setBoard(Array(9).fill(null))} style={styles.resetBtn}>
-              <Text style={{ color: theme.colors.primary, fontWeight: '700' }}>Reset Board</Text>
+              <Text style={{ color: '#7B3FE4', fontWeight: '700' }}>Reset Board</Text>
             </TouchableOpacity>
           </View>
         )}
 
-        <View style={styles.list}>
+        <View style={styles.cardsGrid}>
           {GAMES.map((g) => {
             const Icon = g.icon;
+            const isSelected = activeGame === g.id || (activeGame === null && g.featured);
             return (
-              <TouchableOpacity
-                key={g.id}
-                onPress={() => setActiveGame(g.id)}
-                style={[styles.card, { backgroundColor: theme.colors.card, borderColor: theme.colors.border }]}
-              >
-                <View style={[styles.iconBox, { backgroundColor: theme.colors.blush }]}>
-                  <Icon color={theme.colors.deepPurple} size={24} />
+              <View key={g.id} style={[styles.card, Shadows.card]}>
+                <View style={[styles.iconBox, { backgroundColor: g.bg }]}>
+                  <Icon color={g.color} size={22} />
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.cardTitle, { color: theme.colors.text }]}>{g.title}</Text>
-                  <Text style={{ color: theme.colors.textSecondary, fontSize: 13 }}>{g.desc}</Text>
-                </View>
-              </TouchableOpacity>
+                <Text style={[styles.cardTitle, { color: theme.colors.text }]}>{g.title}</Text>
+                <Text style={[styles.cardDesc, { color: theme.colors.textSecondary }]}>{g.desc}</Text>
+
+                <TouchableOpacity onPress={() => setActiveGame(g.id)} style={{ width: '100%', marginTop: 'auto' }}>
+                  {isSelected ? (
+                    <LinearGradient
+                      colors={[BrandColors.deepPurple, BrandColors.primaryRose]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.playBtn}
+                    >
+                      <Text style={styles.playBtnTextActive}>Play together</Text>
+                    </LinearGradient>
+                  ) : (
+                    <View style={[styles.playBtn, styles.playBtnSoft]}>
+                      <Text style={styles.playBtnTextSoft}>Play together</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              </View>
             );
           })}
         </View>
@@ -83,17 +104,40 @@ export const GamesHubScreen: React.FC = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scroll: { padding: Spacing.md, gap: Spacing.md },
-  title: { ...Typography.h1 },
-  subtitle: { ...Typography.body },
-  list: { gap: 12 },
-  card: { flexDirection: 'row', alignItems: 'center', padding: Spacing.md, borderRadius: Radii.lg, borderWidth: 1, gap: 14 },
-  iconBox: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  cardTitle: { ...Typography.h3 },
-  boardCard: { padding: Spacing.md, borderRadius: Radii.lg, borderWidth: 1, alignItems: 'center', gap: 12 },
-  gameHeader: { ...Typography.h3 },
-  grid: { width: 210, flexDirection: 'row', flexWrap: 'wrap' },
+  scroll: { padding: Spacing.md, paddingBottom: 110, gap: Spacing.md },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  title: { ...Typography.h1, fontSize: 26, fontWeight: '800' },
+  subtitle: { ...Typography.body, fontSize: 13, marginTop: 2 },
+  scorePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#F2EAFF',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Radii.pill,
+  },
+  scoreText: { color: '#7B3FE4', fontWeight: '700', fontSize: 13 },
+  cardsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
+  card: {
+    width: '48%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: Radii.xl,
+    padding: 16,
+    minHeight: 190,
+    gap: 8,
+  },
+  iconBox: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  cardTitle: { ...Typography.h3, fontSize: 16, fontWeight: '700' },
+  cardDesc: { ...Typography.caption, fontSize: 12, lineHeight: 17, marginBottom: 8 },
+  playBtn: { borderRadius: Radii.pill, paddingVertical: 10, alignItems: 'center' },
+  playBtnSoft: { backgroundColor: '#EAD9FF' },
+  playBtnTextActive: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+  playBtnTextSoft: { color: '#38263D', fontWeight: '700', fontSize: 13 },
+  boardCard: { backgroundColor: '#FFFFFF', borderRadius: Radii.xl, padding: Spacing.md, alignItems: 'center' },
+  gameHeader: { ...Typography.h3, marginBottom: 12 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', width: 210 },
   cell: { width: 70, height: 70, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   cellText: { fontSize: 28, fontWeight: '800' },
-  resetBtn: { padding: 8 },
+  resetBtn: { marginTop: 12 },
 });

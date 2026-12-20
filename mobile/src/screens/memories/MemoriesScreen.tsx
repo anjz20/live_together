@@ -1,88 +1,118 @@
-import { Camera, CheckSquare, Gift, Mail } from 'lucide-react-native';
-import React, { useState } from 'react';
+import { Camera, Plus } from 'lucide-react-native';
+import React, { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../services/api';
 import { useTheme } from '../../theme/ThemeProvider';
-import { Radii, Spacing, Typography } from '../../theme/tokens';
+import { BrandColors, Radii, Shadows, Spacing, Typography } from '../../theme/tokens';
+
+const TABS = ['Grid', 'Timeline', 'Albums'] as const;
 
 export const MemoriesScreen: React.FC = () => {
   const { theme } = useTheme();
-  const [section, setSection] = useState<'memories' | 'letters' | 'bucket' | 'gifts'>('memories');
+  const [memories, setMemories] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState<(typeof TABS)[number]>('Grid');
 
-  const sendGift = async (giftType: string) => {
-    try {
-      await api.post('/relationship/gifts', { giftType });
-      Alert.alert('Sent ❤️', `You sent a virtual ${giftType} to your partner!`);
-    } catch {
-      Alert.alert('Sent ❤️', `Virtual ${giftType} queued!`);
-    }
+  useEffect(() => {
+    api
+      .get('/memories')
+      .then((res) => setMemories(res.data.data || []))
+      .catch(() => {});
+  }, []);
+
+  const featured = memories[0] || {
+    title: 'First spring in Kyoto',
+    description: 'Walking under the cherry blossoms with warm matcha in hand.',
+    date: 'Apr 14, 2026',
   };
 
-  return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={[styles.title, { color: theme.colors.text }]}>Our Memories</Text>
+  const secondary =
+    memories.length > 1
+      ? memories.slice(1)
+      : [
+          { _id: '1', title: 'Balcony mornings', date: 'Nov 02, 2026' },
+          { _id: '2', title: 'Sunset shoreline', date: 'Sep 19, 2026' },
+        ];
 
-        <View style={styles.tabs}>
-          {[
-            { id: 'memories', label: 'Photos', icon: Camera },
-            { id: 'letters', label: 'Letters', icon: Mail },
-            { id: 'bucket', label: 'Bucket List', icon: CheckSquare },
-            { id: 'gifts', label: 'Gifts', icon: Gift },
-          ].map((t) => {
-            const Icon = t.icon;
-            const active = section === t.id;
+  return (
+    <SafeAreaView style={[styles.container, { backgroundColor: '#FDF9FC' }]} edges={['top']}>
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        {/* Header */}
+        <View style={styles.header}>
+          <View>
+            <Text style={[styles.title, { color: theme.colors.text }]}>Memories</Text>
+            <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
+              Our private digital scrapbook
+            </Text>
+          </View>
+          <TouchableOpacity onPress={() => Alert.alert('Add Memory', 'Photo & memory uploader coming soon!')}>
+            <LinearGradient
+              colors={[BrandColors.deepPurple, BrandColors.primaryRose]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.addBtn}
+            >
+              <Plus size={15} color="#FFFFFF" />
+              <Text style={styles.addBtnText}>Add</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+
+        {/* Segmented Tabs */}
+        <View style={styles.segmented}>
+          {TABS.map((tab) => {
+            const active = activeTab === tab;
             return (
               <TouchableOpacity
-                key={t.id}
-                onPress={() => setSection(t.id as any)}
-                style={[
-                  styles.tab,
-                  {
-                    backgroundColor: active ? theme.colors.primary : theme.colors.card,
-                    borderColor: theme.colors.border,
-                  },
-                ]}
+                key={tab}
+                style={[styles.segmentBtn, active && styles.segmentActive]}
+                onPress={() => setActiveTab(tab)}
               >
-                <Icon color={active ? '#fff' : theme.colors.text} size={16} />
-                <Text style={{ color: active ? '#fff' : theme.colors.text, fontSize: 12, fontWeight: '600' }}>
-                  {t.label}
+                <Text style={[styles.segmentText, { color: active ? theme.colors.text : theme.colors.textSecondary }]}>
+                  {tab}
                 </Text>
               </TouchableOpacity>
             );
           })}
         </View>
 
-        {section === 'gifts' ? (
-          <View style={[styles.card, { backgroundColor: theme.colors.card, borderColor: theme.colors.border }]}>
-            <Text style={[styles.cardTitle, { color: theme.colors.text }]}>Send Virtual Love</Text>
-            <View style={styles.giftRow}>
-              {['Hug 🤗', 'Kiss 😘', 'Heart ❤️'].map((g) => (
-                <TouchableOpacity
-                  key={g}
-                  onPress={() => sendGift(g.split(' ')[0].toLowerCase())}
-                  style={[styles.giftBtn, { backgroundColor: theme.colors.blush }]}
-                >
-                  <Text style={{ fontWeight: '700', color: theme.colors.deepPurple }}>{g}</Text>
-                </TouchableOpacity>
-              ))}
+        {/* Featured Memory */}
+        <View style={[styles.featuredCard, Shadows.card]}>
+          <LinearGradient colors={['#FBE8F0', '#EADCF8']} style={styles.featuredPhoto}>
+            <Camera size={32} color="#7B3FE4" />
+          </LinearGradient>
+          <View style={styles.featuredBody}>
+            <View style={styles.featuredMeta}>
+              <Text style={styles.specialTag}>Special moment</Text>
+              <Text style={[styles.dateText, { color: theme.colors.textSecondary }]}>
+                {featured.date || 'Apr 14, 2026'}
+              </Text>
             </View>
+            <Text style={[styles.featuredTitle, { color: theme.colors.text }]}>{featured.title}</Text>
+            {featured.description ? (
+              <Text style={[styles.featuredDesc, { color: theme.colors.textSecondary }]}>{featured.description}</Text>
+            ) : null}
           </View>
-        ) : (
-          <View style={[styles.card, { backgroundColor: theme.colors.card, borderColor: theme.colors.border }]}>
-            <Text style={[styles.cardTitle, { color: theme.colors.text }]}>
-              {section === 'memories'
-                ? 'Photo Albums & Timeline'
-                : section === 'letters'
-                  ? 'Open When Letters'
-                  : 'Shared Bucket List'}
-            </Text>
-            <Text style={{ color: theme.colors.textSecondary, marginTop: 6 }}>
-              Capture your favorite moments, write heartfelt letters for special days, and check off dreams together.
-            </Text>
-          </View>
-        )}
+        </View>
+
+        {/* 2-Column Grid */}
+        <View style={styles.grid}>
+          {secondary.map((item, idx) => (
+            <View key={item._id || String(idx)} style={[styles.gridCard, Shadows.card]}>
+              <LinearGradient
+                colors={idx % 2 === 0 ? ['#FCEAF2', '#F4E8FF'] : ['#F2EAFF', '#FCEAF2']}
+                style={styles.gridPhoto}
+              >
+                <Camera size={24} color="#7B3FE4" />
+              </LinearGradient>
+              <Text style={[styles.gridTitle, { color: theme.colors.text }]}>{item.title}</Text>
+              <Text style={[styles.gridDate, { color: theme.colors.textSecondary }]}>
+                {item.date || 'Nov 02, 2026'}
+              </Text>
+            </View>
+          ))}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -90,12 +120,46 @@ export const MemoriesScreen: React.FC = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scroll: { padding: Spacing.md, gap: Spacing.md },
-  title: { ...Typography.h1 },
-  tabs: { flexDirection: 'row', gap: 8 },
-  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 10, borderRadius: Radii.pill, borderWidth: 1 },
-  card: { padding: Spacing.lg, borderRadius: Radii.lg, borderWidth: 1 },
-  cardTitle: { ...Typography.h3 },
-  giftRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  giftBtn: { flex: 1, paddingVertical: 14, borderRadius: Radii.md, alignItems: 'center' },
+  scroll: { padding: Spacing.md, paddingBottom: 110, gap: Spacing.md },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  title: { ...Typography.h1, fontSize: 26, fontWeight: '800' },
+  subtitle: { ...Typography.body, fontSize: 13, marginTop: 2 },
+  addBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: Radii.pill,
+  },
+  addBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+  segmented: {
+    flexDirection: 'row',
+    backgroundColor: '#F3ECFA',
+    borderRadius: Radii.pill,
+    padding: 4,
+  },
+  segmentBtn: { flex: 1, paddingVertical: 8, borderRadius: Radii.pill, alignItems: 'center' },
+  segmentActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#38263D',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  segmentText: { fontSize: 13, fontWeight: '600' },
+  featuredCard: { backgroundColor: '#FFFFFF', borderRadius: Radii.xl, overflow: 'hidden' },
+  featuredPhoto: { height: 175, alignItems: 'center', justifyContent: 'center' },
+  featuredBody: { padding: Spacing.md, gap: 6 },
+  featuredMeta: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  specialTag: { color: '#7B3FE4', fontWeight: '700', fontSize: 12 },
+  dateText: { fontSize: 12 },
+  featuredTitle: { ...Typography.h3, fontSize: 18, fontWeight: '700' },
+  featuredDesc: { ...Typography.body, fontSize: 13, lineHeight: 19 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
+  gridCard: { width: '48%', backgroundColor: '#FFFFFF', borderRadius: Radii.xl, padding: 10, gap: 6 },
+  gridPhoto: { height: 110, borderRadius: Radii.lg, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  gridTitle: { ...Typography.body, fontWeight: '700', fontSize: 14 },
+  gridDate: { ...Typography.caption, fontSize: 12 },
 });

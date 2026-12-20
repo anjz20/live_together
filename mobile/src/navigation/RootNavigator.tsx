@@ -12,8 +12,12 @@ import { OnboardingScreen } from '../screens/auth/OnboardingScreen';
 import { SignupScreen } from '../screens/auth/SignupScreen';
 import { SplashScreen } from '../screens/auth/SplashScreen';
 import { ChatScreen } from '../screens/chat/ChatScreen';
+import { CoupleQuizScreen } from '../screens/games/CoupleQuizScreen';
 import { GamesHubScreen } from '../screens/games/GamesHubScreen';
+import { LudoScreen } from '../screens/games/LudoScreen';
 import { TicTacToeScreen } from '../screens/games/TicTacToeScreen';
+import { TruthOrDareScreen } from '../screens/games/TruthOrDareScreen';
+import { WouldYouRatherScreen } from '../screens/games/WouldYouRatherScreen';
 import { HomeScreen } from '../screens/home/HomeScreen';
 import { MemoriesScreen } from '../screens/memories/MemoriesScreen';
 import { OpenWhenLettersScreen } from '../screens/memories/OpenWhenLettersScreen';
@@ -88,6 +92,10 @@ export const RootNavigator: React.FC = () => {
             <Stack.Screen name="DailyQuestions" component={DailyQuestionsScreen} />
             <Stack.Screen name="VirtualGifts" component={VirtualGiftsScreen} />
             <Stack.Screen name="TicTacToe" component={TicTacToeScreen} />
+            <Stack.Screen name="TruthOrDare" component={TruthOrDareScreen} />
+            <Stack.Screen name="CoupleQuiz" component={CoupleQuizScreen} />
+            <Stack.Screen name="WouldYouRather" component={WouldYouRatherScreen} />
+            <Stack.Screen name="Ludo" component={LudoScreen} />
           </>
         )}
       </Stack.Navigator>

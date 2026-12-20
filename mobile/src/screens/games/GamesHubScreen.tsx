@@ -98,11 +98,17 @@ export const GamesHubScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
   }, []);
 
   const openGame = (id: string) => {
-    if (id === 'tic_tac_toe') {
-      navigation.navigate('TicTacToe');
-      return;
+    const routes: Record<string, string> = {
+      tic_tac_toe: 'TicTacToe',
+      truth_or_dare: 'TruthOrDare',
+      would_you_rather: 'WouldYouRather',
+      couple_quiz: 'CoupleQuiz',
+      who_knows_whom: 'CoupleQuiz',
+      ludo: 'Ludo',
+    };
+    if (routes[id]) {
+      navigation.navigate(routes[id]);
     }
-    setActiveGame(id);
   };
 
   const playCell = (idx: number) => {

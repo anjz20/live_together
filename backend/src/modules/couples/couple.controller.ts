@@ -28,7 +28,7 @@ export async function respondRequest(req: AuthenticatedRequest, res: Response, n
   try {
     const result = await coupleService.respondToPairingRequest(
       req.user!.userId,
-      req.params.requestId,
+      String(req.params.requestId),
       req.body.action,
     );
     res.json({ success: true, data: result });

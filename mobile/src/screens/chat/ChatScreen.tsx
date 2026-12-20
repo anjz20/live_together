@@ -1,4 +1,4 @@
-import { Send, Smile } from 'lucide-react-native';
+import { CheckCheck, Heart, Mic, Phone, Plus, Send, Video } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import {
   FlatList,
@@ -10,13 +10,15 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSelector } from 'react-redux';
+import { PartnerAvatar } from '../../components/ui/PartnerAvatar';
 import { api } from '../../services/api';
 import { getSocket } from '../../services/socket';
 import { RootState } from '../../store';
 import { useTheme } from '../../theme/ThemeProvider';
-import { BrandColors, Radii, Spacing } from '../../theme/tokens';
+import { BrandColors, Radii, Shadows, Spacing, Typography } from '../../theme/tokens';
 
 export const ChatScreen: React.FC = () => {
   const { theme } = useTheme();
@@ -57,56 +59,115 @@ export const ChatScreen: React.FC = () => {
     setText('');
   };
 
+  const partnerName = partner?.displayName || 'Liam';
+  const statusText = partnerTyping ? 'Online • typing...' : partner?.isOnline !== false ? 'Online' : 'Offline';
+
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['top']}>
-      <View style={[styles.header, { borderBottomColor: theme.colors.border }]}>
-        <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
-          {partner?.displayName || 'Private Chat'}
-        </Text>
-        <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>
-          {partnerTyping ? 'typing...' : partner?.isOnline ? 'Online' : 'Offline'}
-        </Text>
+    <SafeAreaView style={[styles.container, { backgroundColor: '#FDF9FC' }]} edges={['top']}>
+      {/* Header */}
+      <View style={[styles.header, { backgroundColor: '#FFFFFF', borderBottomColor: theme.colors.border }]}>
+        <View style={styles.headerLeft}>
+          <PartnerAvatar name={partnerName} isOnline={partner?.isOnline ?? true} size={42} />
+          <View>
+            <Text style={[styles.headerTitle, { color: theme.colors.text }]}>{partnerName}</Text>
+            <Text style={[styles.headerStatus, { color: theme.colors.textSecondary }]}>{statusText}</Text>
+          </View>
+        </View>
+        <View style={styles.headerActions}>
+          <TouchableOpacity style={styles.callBtn}>
+            <Phone size={18} color="#7B3FE4" />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.callBtn}>
+            <Video size={18} color="#7B3FE4" />
+          </TouchableOpacity>
+        </View>
       </View>
 
+      {/* Messages */}
       <FlatList
         data={messages}
         keyExtractor={(item, idx) => item._id || String(idx)}
         contentContainerStyle={styles.list}
+        ListHeaderComponent={
+          <View style={styles.datePillWrap}>
+            <View style={[styles.datePill, Shadows.card]}>
+              <Text style={[styles.datePillText, { color: theme.colors.textSecondary }]}>Today</Text>
+            </View>
+          </View>
+        }
         renderItem={({ item }) => {
           const isMe = item.senderId === user?.id;
+          const timeLabel = item.createdAt
+            ? new Date(item.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+            : '';
+
+          if (isMe) {
+            return (
+              <View style={styles.myWrap}>
+                <LinearGradient
+                  colors={[BrandColors.deepPurple, BrandColors.primaryRose]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={[styles.bubble, styles.myBubble]}
+                >
+                  <Text style={styles.myText}>{item.text}</Text>
+                </LinearGradient>
+                <View style={styles.myMeta}>
+                  <Text style={[styles.timeText, { color: theme.colors.textSecondary }]}>{timeLabel}</Text>
+                  <CheckCheck size={13} color="#7B3FE4" />
+                </View>
+              </View>
+            );
+          }
+
           return (
-            <View
-              style={[
-                styles.bubble,
-                isMe
-                  ? { alignSelf: 'flex-end', backgroundColor: BrandColors.deepPurple }
-                  : { alignSelf: 'flex-start', backgroundColor: theme.colors.card, borderColor: theme.colors.border, borderWidth: 1 },
-              ]}
-            >
-              <Text style={{ color: isMe ? '#fff' : theme.colors.text }}>{item.text}</Text>
+            <View style={styles.partnerWrap}>
+              <View style={[styles.bubble, styles.partnerBubble, Shadows.card]}>
+                <Text style={{ color: theme.colors.text, fontSize: 15, lineHeight: 21 }}>{item.text}</Text>
+              </View>
+              <View style={styles.partnerMeta}>
+                <View style={styles.reactionPill}>
+                  <Heart size={11} color="#E65D8E" />
+                  <Text style={styles.reactionCount}>1</Text>
+                </View>
+                <Text style={[styles.timeText, { color: theme.colors.textSecondary }]}>{timeLabel}</Text>
+              </View>
             </View>
           );
         }}
       />
 
+      {/* Input Bar */}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.inputBar, { backgroundColor: theme.colors.card, borderTopColor: theme.colors.border }]}>
-          <TouchableOpacity style={styles.iconBtn}>
-            <Smile color={theme.colors.textSecondary} size={22} />
-          </TouchableOpacity>
-          <TextInput
-            value={text}
-            onChangeText={(val) => {
-              setText(val);
-              getSocket()?.emit('chat:typing', val.length > 0);
-            }}
-            placeholder="Write something sweet..."
-            placeholderTextColor={theme.colors.textSecondary}
-            style={[styles.input, { color: theme.colors.text }]}
-          />
-          <TouchableOpacity onPress={sendMessage} style={[styles.sendBtn, { backgroundColor: theme.colors.primary }]}>
-            <Send color="#fff" size={18} />
-          </TouchableOpacity>
+        <View style={styles.inputOuter}>
+          <View style={[styles.inputPill, Shadows.card]}>
+            <TouchableOpacity style={styles.plusBtn}>
+              <Plus color={theme.colors.textSecondary} size={20} />
+            </TouchableOpacity>
+            <TextInput
+              value={text}
+              onChangeText={(val) => {
+                setText(val);
+                getSocket()?.emit('chat:typing', { isTyping: val.length > 0 });
+              }}
+              placeholder="Write a sweet note..."
+              placeholderTextColor={theme.colors.textSecondary}
+              style={[styles.input, { color: theme.colors.text }]}
+            />
+            <TouchableOpacity style={styles.micBtn}>
+              <Mic color={theme.colors.textSecondary} size={19} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={sendMessage}>
+              <LinearGradient
+                colors={[BrandColors.deepPurple, BrandColors.primaryRose]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.sendBtn}
+              >
+                <Send color="#FFFFFF" size={16} />
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -115,12 +176,61 @@ export const ChatScreen: React.FC = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { padding: Spacing.md, borderBottomWidth: 1 },
-  headerTitle: { fontSize: 18, fontWeight: '700' },
-  list: { padding: Spacing.md, gap: 8 },
-  bubble: { maxWidth: '78%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: Radii.md },
-  inputBar: { flexDirection: 'row', alignItems: 'center', padding: 10, borderTopWidth: 1, gap: 8 },
-  iconBtn: { padding: 6 },
-  input: { flex: 1, fontSize: 15, paddingVertical: 8 },
-  sendBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headerTitle: { ...Typography.h3, fontSize: 16, fontWeight: '700' },
+  headerStatus: { ...Typography.caption, fontSize: 12 },
+  headerActions: { flexDirection: 'row', gap: 10 },
+  callBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#F2EAFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  list: { padding: Spacing.md, gap: 12, paddingBottom: 20 },
+  datePillWrap: { alignItems: 'center', marginBottom: 8 },
+  datePill: { backgroundColor: '#FFFFFF', paddingHorizontal: 14, paddingVertical: 5, borderRadius: Radii.pill },
+  datePillText: { ...Typography.caption, fontSize: 12, fontWeight: '500' },
+  bubble: { maxWidth: '78%', paddingHorizontal: 15, paddingVertical: 11, borderRadius: 20 },
+  myWrap: { alignSelf: 'flex-end', alignItems: 'flex-end', gap: 4 },
+  myBubble: { borderBottomRightRadius: 6 },
+  myText: { color: '#FFFFFF', fontSize: 15, lineHeight: 21 },
+  myMeta: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingRight: 4 },
+  partnerWrap: { alignSelf: 'flex-start', alignItems: 'flex-start', gap: 4 },
+  partnerBubble: { backgroundColor: '#FFFFFF', borderBottomLeftRadius: 6 },
+  partnerMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 4 },
+  reactionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FCEAF2',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: Radii.pill,
+  },
+  reactionCount: { fontSize: 11, fontWeight: '700', color: '#E65D8E' },
+  timeText: { fontSize: 11 },
+  inputOuter: { paddingHorizontal: Spacing.md, paddingBottom: 88, paddingTop: 6 },
+  inputPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: Radii.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 6,
+  },
+  plusBtn: { padding: 6 },
+  input: { flex: 1, fontSize: 15, paddingVertical: 6 },
+  micBtn: { padding: 6 },
+  sendBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
 });

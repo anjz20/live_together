@@ -8,9 +8,10 @@ interface Props extends TextInputProps {
   label?: string;
   error?: string;
   isPassword?: boolean;
+  leftIcon?: React.ReactNode;
 }
 
-export const CustomInput: React.FC<Props> = ({ label, error, isPassword, style, ...rest }) => {
+export const CustomInput: React.FC<Props> = ({ label, error, isPassword, leftIcon, style, ...rest }) => {
   const { theme } = useTheme();
   const [hidden, setHidden] = useState(Boolean(isPassword));
 
@@ -26,6 +27,7 @@ export const CustomInput: React.FC<Props> = ({ label, error, isPassword, style, 
           },
         ]}
       >
+        {leftIcon && <View style={styles.leftIcon}>{leftIcon}</View>}
         <TextInput
           placeholderTextColor={theme.colors.textSecondary}
           secureTextEntry={hidden}
@@ -58,6 +60,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
   },
   input: { flex: 1, paddingVertical: 14, fontSize: 15 },
+  leftIcon: { marginRight: 10 },
   eye: { padding: 6 },
   error: { ...Typography.caption, marginLeft: 4 },
 });

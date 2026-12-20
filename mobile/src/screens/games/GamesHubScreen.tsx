@@ -1,8 +1,9 @@
 import { Dices, Flame, Grid3X3, HelpCircle, Scale, Sparkles, Trophy } from 'lucide-react-native';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { getSocket } from '../../services/socket';
 import { useTheme } from '../../theme/ThemeProvider';
 import { BrandColors, Radii, Shadows, Spacing, Typography } from '../../theme/tokens';
 
@@ -21,12 +22,46 @@ export const GamesHubScreen: React.FC = () => {
   const [board, setBoard] = useState<(string | null)[]>(Array(9).fill(null));
   const [turn, setTurn] = useState<'X' | 'O'>('X');
 
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket) return;
+
+    const onMove = (data: { index: number; symbol: 'X' | 'O' }) => {
+      setBoard((prev) => {
+        if (prev[data.index]) return prev;
+        const next = [...prev];
+        next[data.index] = data.symbol;
+        return next;
+      });
+      setTurn(data.symbol === 'X' ? 'O' : 'X');
+    };
+
+    const onReset = () => {
+      setBoard(Array(9).fill(null));
+      setTurn('X');
+    };
+
+    socket.on('game:move', onMove);
+    socket.on('game:reset', onReset);
+    return () => {
+      socket.off('game:move', onMove);
+      socket.off('game:reset', onReset);
+    };
+  }, []);
+
   const playCell = (idx: number) => {
     if (board[idx]) return;
     const next = [...board];
     next[idx] = turn;
     setBoard(next);
+    getSocket()?.emit('game:move', { gameId: 'tic_tac_toe', index: idx, symbol: turn });
     setTurn(turn === 'X' ? 'O' : 'X');
+  };
+
+  const resetBoard = () => {
+    setBoard(Array(9).fill(null));
+    setTurn('X');
+    getSocket()?.emit('game:reset', { gameId: 'tic_tac_toe' });
   };
 
   return (
@@ -59,7 +94,7 @@ export const GamesHubScreen: React.FC = () => {
                 </TouchableOpacity>
               ))}
             </View>
-            <TouchableOpacity onPress={() => setBoard(Array(9).fill(null))} style={styles.resetBtn}>
+            <TouchableOpacity onPress={resetBoard} style={styles.resetBtn}>
               <Text style={{ color: '#7B3FE4', fontWeight: '700' }}>Reset Board</Text>
             </TouchableOpacity>
           </View>

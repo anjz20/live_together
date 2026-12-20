@@ -4,6 +4,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Camera, Gamepad2, Heart, Home, MessageCircle } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
+import { FloatingTabBar } from '../components/navigation/FloatingTabBar';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { OnboardingScreen } from '../screens/auth/OnboardingScreen';
@@ -30,27 +31,8 @@ function MainTabs() {
   const { theme } = useTheme();
   return (
     <Tab.Navigator
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: theme.colors.primary,
-        tabBarInactiveTintColor: theme.colors.textSecondary,
-        tabBarStyle: {
-          position: 'absolute',
-          bottom: 14,
-          left: 16,
-          right: 16,
-          backgroundColor: theme.colors.card,
-          borderTopWidth: 0,
-          borderRadius: 24,
-          height: 62,
-          paddingBottom: 8,
-          shadowColor: '#38263D',
-          shadowOffset: { width: 0, height: 6 },
-          shadowOpacity: 0.1,
-          shadowRadius: 14,
-          elevation: 8,
-        },
-      }}
+      tabBar={(props) => <FloatingTabBar {...props} />}
+      screenOptions={{ headerShown: false }}
     >
       <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarIcon: ({ color, size }) => <Home color={color} size={size} /> }} />
       <Tab.Screen name="Chat" component={ChatScreen} options={{ tabBarIcon: ({ color, size }) => <MessageCircle color={color} size={size} /> }} />

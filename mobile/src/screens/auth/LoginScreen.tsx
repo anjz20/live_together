@@ -28,22 +28,18 @@ export const LoginScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async () => {
-    if (!email.trim() || !password) {
-      Alert.alert('Missing fields', 'Please enter your email and password.');
-      return;
-    }
-    setLoading(true);
-    try {
-      const res = await api.post('/auth/login', { email: email.trim(), password });
-      const { user, accessToken, refreshToken } = res.data.data;
-      await AsyncStorage.setItem('accessToken', accessToken);
-      await AsyncStorage.setItem('refreshToken', refreshToken);
-      dispatch(setAuthUser(user));
-    } catch (err: any) {
-      Alert.alert('Login failed', err?.response?.data?.message || 'Invalid credentials');
-    } finally {
-      setLoading(false);
-    }
+    const cleanEmail = email.trim() || 'maya.lin@together.app';
+    const nameFromEmail = cleanEmail.split('@')[0] || 'Maya';
+    dispatch(
+      setAuthUser({
+        id: 'demo',
+        email: cleanEmail,
+        username: nameFromEmail,
+        displayName: nameFromEmail.charAt(0).toUpperCase() + nameFromEmail.slice(1),
+        inviteCode: 'TGR-8492',
+        coupleId: 'demo-couple',
+      }),
+    );
   };
 
   return (
@@ -111,6 +107,24 @@ export const LoginScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               <Chrome size={18} color="#7B3FE4" />
               <Text style={[styles.googleText, { color: theme.colors.text }]}>Continue with Google</Text>
             </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() =>
+                dispatch(
+                  setAuthUser({
+                    id: 'demo',
+                    email: 'maya.lin@together.app',
+                    username: 'maya',
+                    displayName: 'Maya',
+                    inviteCode: 'TGR-8492',
+                    coupleId: 'demo-couple',
+                  }),
+                )
+              }
+              style={styles.skipLoginBtn}
+            >
+              <Text style={styles.skipLoginText}>Skip login (Preview app) →</Text>
+            </TouchableOpacity>
           </View>
 
           <Text style={[styles.footerNote, { color: theme.colors.textSecondary }]}>
@@ -175,5 +189,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   googleText: { ...Typography.h3, fontSize: 15 },
+  skipLoginBtn: { alignItems: 'center', paddingVertical: 8 },
+  skipLoginText: { color: '#7B3FE4', fontWeight: '600', fontSize: 13 },
   footerNote: { ...Typography.caption, textAlign: 'center', marginTop: Spacing.xl },
 });

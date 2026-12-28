@@ -1,60 +1,58 @@
-import { Sparkles } from 'lucide-react-native';
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
-import { useTheme } from '../../theme/ThemeProvider';
-import { BrandColors, Radii, Shadows, Typography } from '../../theme/tokens';
+import { Text, View } from 'react-native';
+import { Person } from '../../hooks/useCouple';
+import { createStyles } from '../../theme/createStyles';
+import { Typography } from '../../theme/tokens';
+import { Avatar } from '../ui/Avatar';
+import { Card } from '../ui/Card';
+import { GradientButton } from '../ui/GradientButton';
 
 interface Props {
   question: string;
-  partnerName: string;
+  me: Person;
+  partner: Person;
+  iAnswered: boolean;
   partnerAnswered: boolean;
-  onAnswer: () => void;
+  onOpen: () => void;
 }
 
-export const DailyQuestionCard: React.FC<Props> = ({ question, partnerName, partnerAnswered, onAnswer }) => {
-  const { theme } = useTheme();
+export const DailyQuestionCard: React.FC<Props> = ({ question, me, partner, iAnswered, partnerAnswered, onOpen }) => {
+  const styles = useStyles();
+  const status = iAnswered
+    ? partnerAnswered
+      ? 'You both answered'
+      : `${partner.name} hasn't answered yet`
+    : partnerAnswered
+      ? `${partner.name} already answered`
+      : 'Nobody has answered yet';
   return (
-    <View style={[styles.card, Shadows.card]}>
-      <View style={styles.questionHeader}>
-        <View style={styles.questionTitleRow}>
-          <View style={styles.sparkleBadge}>
-            <Sparkles color="#7B3FE4" size={16} />
+    <Card>
+      <Text style={styles.eyebrow}>Today's question</Text>
+      <Text style={styles.question}>{question}</Text>
+      <View style={styles.footer}>
+        <View style={styles.faces}>
+          <View style={!iAnswered && styles.pending}>
+            <Avatar name={me.name} uri={me.avatarUrl} size={28} tone="violet" />
           </View>
-          <Text style={[styles.questionCardTitle, { color: theme.colors.text }]}>Daily Love Question</Text>
+          <View style={[styles.overlap, !partnerAnswered && styles.pending]}>
+            <Avatar name={partner.name} uri={partner.avatarUrl} size={28} />
+          </View>
         </View>
-        <Text style={[styles.todayTag, { color: theme.colors.textSecondary }]}>Today</Text>
-      </View>
-      <Text style={[styles.questionText, { color: theme.colors.text }]}>{question}</Text>
-      <View style={styles.questionFooter}>
-        <Text style={[styles.answeredMeta, { color: theme.colors.textSecondary }]}>
-          {partnerAnswered ? `${partnerName} answered today` : `Waiting for ${partnerName}`}
+        <Text style={styles.status} numberOfLines={2}>
+          {status}
         </Text>
-        <TouchableOpacity onPress={onAnswer}>
-          <LinearGradient
-            colors={[BrandColors.deepPurple, BrandColors.primaryRose]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.answerBtn}
-          >
-            <Text style={styles.answerBtnText}>Answer together</Text>
-          </LinearGradient>
-        </TouchableOpacity>
+        <GradientButton title={iAnswered && partnerAnswered ? 'Read both' : iAnswered ? 'Your answer' : 'Answer'} size="sm" variant={iAnswered ? 'soft' : 'primary'} onPress={onOpen} />
       </View>
-    </View>
+    </Card>
   );
 };
 
-const styles = StyleSheet.create({
-  card: { backgroundColor: '#FFFFFF', borderRadius: Radii.xl, padding: 22 },
-  questionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  questionTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  sparkleBadge: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#F2EAFF', alignItems: 'center', justifyContent: 'center' },
-  questionCardTitle: { ...Typography.h3, fontSize: 16, fontWeight: '700' },
-  todayTag: { ...Typography.caption, fontSize: 12 },
-  questionText: { ...Typography.body, fontSize: 16, marginTop: 14, lineHeight: 23 },
-  questionFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 18 },
-  answeredMeta: { ...Typography.caption, fontSize: 12 },
-  answerBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: Radii.pill },
-  answerBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
-});
+const useStyles = createStyles((theme) => ({
+  eyebrow: { ...Typography.label, color: theme.colors.violetInk },
+  question: { ...Typography.display, fontSize: 22, lineHeight: 30, color: theme.colors.text, marginTop: 6 },
+  footer: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16 },
+  faces: { flexDirection: 'row' },
+  overlap: { marginLeft: -8 },
+  pending: { opacity: 0.35 },
+  status: { ...Typography.caption, flex: 1, color: theme.colors.textSecondary },
+}));

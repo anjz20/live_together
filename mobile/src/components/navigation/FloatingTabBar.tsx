@@ -1,8 +1,9 @@
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import React, { useEffect, useState } from 'react';
-import { Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { interpolate, interpolateColor, SharedValue, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useAppSelector } from '../../hooks/useAppStore';
+import { useKeyboardVisible } from '../../hooks/useKeyboardVisible';
 import { TAB_BAR_HEIGHT, useLayout } from '../../hooks/useLayout';
 import { haptic } from '../../services/haptics';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -49,22 +50,13 @@ export const FloatingTabBar: React.FC<BottomTabBarProps> = ({ state, descriptors
   const myId = useAppSelector((s) => s.auth.user?.id);
   const games = useAppSelector((s) => s.live.state?.games);
   const [width, setWidth] = useState(0);
-  const [typing, setTyping] = useState(false);
+  const typing = useKeyboardVisible();
   const slot = width / state.routes.length;
   const position = useSharedValue(state.index);
 
   useEffect(() => {
     position.value = withSpring(state.index, { damping: 17, stiffness: 190, mass: 0.8 });
   }, [position, state.index]);
-
-  useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setTyping(true));
-    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setTyping(false));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
 
   const highlight = useAnimatedStyle(() => ({ transform: [{ translateX: position.value * slot }] }));
   const drop = useAnimatedStyle(() => ({ transform: [{ translateY: withTiming(typing ? 140 : 0, { duration: 180 }) }] }));

@@ -100,7 +100,16 @@ function useSession() {
   }, [dispatch, isReal, userId]);
 
   useEffect(() => {
-    if (isReal && userId && coupleId) loadCouple(dispatch, userId).catch(() => {});
+    if (!isReal || !userId || !coupleId) return;
+    loadCouple(dispatch, userId).then(
+      (id) => {
+        if (id) return;
+        // The other person ended it while this phone was away.
+        dispatch(clearCouple());
+        dispatch(setCoupleId(null));
+      },
+      () => {},
+    );
   }, [coupleId, dispatch, epoch, isReal, userId]);
 
   return {

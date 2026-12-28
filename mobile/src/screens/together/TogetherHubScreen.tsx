@@ -30,7 +30,7 @@ interface MusicRoomResponse {
   room: { recentlyPlayed: { id: string; title: string; artworkUrl?: string }[] };
 }
 
-export const TogetherHubScreen: React.FC = () => {
+export const TogetherHubScreen: React.FC<{ route?: { params?: { mode?: Mode } } }> = ({ route }) => {
   const { theme } = useTheme();
   const styles = useStyles();
   const { contentWidth } = useLayout();
@@ -42,6 +42,10 @@ export const TogetherHubScreen: React.FC = () => {
   const music = media?.music ?? null;
 
   const [mode, setMode] = useState<Mode>('video');
+  const wanted = route?.params;
+  useEffect(() => {
+    if (wanted?.mode) setMode(wanted.mode);
+  }, [wanted]);
   const [browsing, setBrowsing] = useState<Mode | null>(null);
   const [link, setLink] = useState('');
   const [linkError, setLinkError] = useState('');

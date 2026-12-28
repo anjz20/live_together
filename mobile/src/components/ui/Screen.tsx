@@ -3,6 +3,7 @@ import {
   ImageBackground, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StatusBar, StyleProp, StyleSheet, View, ViewStyle,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
+import { useKeyboardVisible } from '../../hooks/useKeyboardVisible';
 import { useLayout } from '../../hooks/useLayout';
 import { useTheme } from '../../theme/ThemeProvider';
 
@@ -27,7 +28,9 @@ export const Screen: React.FC<Props> = ({
   const { theme } = useTheme();
   const { insets, gutter, maxContentWidth, tabBarSpace } = useLayout();
   const column: ViewStyle = { width: '100%', maxWidth: maxContentWidth, alignSelf: 'center', paddingHorizontal: gutter };
-  const bottom = tabbed ? tabBarSpace : Math.max(insets.bottom, 16);
+  const typing = useKeyboardVisible();
+  // With the keyboard up the tab bar is gone, so nothing needs to clear it.
+  const bottom = typing ? 12 : tabbed ? tabBarSpace : Math.max(insets.bottom, 16);
 
   const body = (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.fill, { paddingTop: insets.top + 8 }]}>

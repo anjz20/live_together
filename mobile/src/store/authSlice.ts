@@ -9,6 +9,7 @@ export interface UserProfile {
   coupleId?: string | null;
   avatarUrl?: string;
   bio?: string;
+  preferences?: { notifications?: { messages?: boolean; calls?: boolean; games?: boolean; anniversary?: boolean } };
 }
 
 interface AuthState {

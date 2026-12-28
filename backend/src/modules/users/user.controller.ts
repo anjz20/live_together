@@ -1,4 +1,5 @@
 import { Response, NextFunction } from 'express';
+import { broadcastLiveState } from '../../realtime/live.service';
 import { AuthenticatedRequest } from '../../types/express';
 import { AppError } from '../../utils/appError';
 import { UserModel } from './user.model';
@@ -36,6 +37,8 @@ export async function updateProfile(req: AuthenticatedRequest, res: Response, ne
       { new: true },
     ).select('-passwordHash -refreshTokenHash -resetPasswordToken');
 
+    // The partner sees the new name or picture right away.
+    if (req.user!.coupleId) broadcastLiveState(req.user!.coupleId);
     res.json({ success: true, data: updated });
   } catch (error) {
     next(error);
@@ -80,6 +83,7 @@ export async function uploadAvatar(req: AuthenticatedRequest, res: Response, nex
       { avatarUrl },
       { new: true },
     ).select('-passwordHash -refreshTokenHash -resetPasswordToken');
+    if (req.user!.coupleId) broadcastLiveState(req.user!.coupleId);
     res.json({ success: true, data: { avatarUrl, user } });
   } catch (error) {
     next(error);

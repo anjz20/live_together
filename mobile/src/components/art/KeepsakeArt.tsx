@@ -33,45 +33,6 @@ export const EnvelopeArt: React.FC<{ width: number; open?: boolean; paper?: stri
   </Svg>
 );
 
-/** A jar that fills with stars as dreams come true. */
-export const DreamJarArt: React.FC<{ width: number; filled: number }> = ({ width, filled }) => {
-  const stars = [
-    { x: 44, y: 96, c: '#F7B93E' }, { x: 62, y: 99, c: '#EC6FA3' }, { x: 78, y: 95, c: '#A77BF0' }, { x: 52, y: 82, c: '#6BB6EA' },
-    { x: 70, y: 81, c: '#F7B93E' }, { x: 42, y: 69, c: '#EC6FA3' }, { x: 60, y: 66, c: '#A77BF0' }, { x: 78, y: 68, c: '#5CC49B' },
-    { x: 50, y: 53, c: '#F7B93E' }, { x: 70, y: 52, c: '#EC6FA3' },
-  ];
-  const shown = filled <= 0 ? 0 : Math.max(1, Math.round(Math.min(1, filled) * stars.length));
-  return (
-    <Svg width={width} height={width} viewBox="0 0 120 120">
-      <Path d="M34 34 Q26 42 26 54 V94 Q26 110 42 110 H78 Q94 110 94 94 V54 Q94 42 86 34 Z" fill="#FFFFFF" fillOpacity={0.75} stroke="#E0CDF2" strokeWidth="3" />
-      {stars.slice(0, shown).map(({ x, y, c }) => (
-        <Path key={`${x}${y}`} d="M0 -9 L2.6 -3 L9 -2.4 L4.2 2 L5.6 8.4 L0 5 L-5.6 8.4 L-4.2 2 L-9 -2.4 L-2.6 -3 Z" fill={c} transform={`translate(${x} ${y}) rotate(${(x * 7) % 40})`} />
-      ))}
-      <Path d="M36 48 Q34 54 34 62" stroke="#FFFFFF" strokeWidth="5" strokeLinecap="round" fill="none" />
-      <Rect x="32" y="20" width="56" height="15" rx="6" fill="#D9A877" />
-      <Path d="M32 28 H88" stroke="#C48E5A" strokeWidth="2.4" />
-      <Heart x={60} y={14} size={13} color="#EC6FA3" />
-    </Svg>
-  );
-};
-
-/** Two photos waiting for a picture. */
-export const PolaroidArt: React.FC<{ width: number }> = ({ width }) => (
-  <Svg width={width} height={(width * 100) / 130} viewBox="0 0 130 100">
-    <G transform="translate(44 52) rotate(-11)">
-      <Rect x="-28" y="-34" width="56" height="68" rx="4" fill="#FFFFFF" stroke="#F1E2EC" strokeWidth="1.5" />
-      <Rect x="-22" y="-28" width="44" height="42" rx="2" fill="#D9C5FB" />
-      <Circle cx="9" cy="-14" r="6" fill="#FFE1A8" />
-      <Path d="M-22 14 V2 L-10 -8 L2 5 L10 -2 L22 9 V14 Z" fill="#8B63E8" />
-    </G>
-    <G transform="translate(84 52) rotate(9)">
-      <Rect x="-28" y="-34" width="56" height="68" rx="4" fill="#FFFFFF" stroke="#F1E2EC" strokeWidth="1.5" />
-      <Rect x="-22" y="-28" width="44" height="42" rx="2" fill="#FBC6DA" />
-      <Heart x={0} y={-6} size={25} color="#EC6FA3" />
-    </G>
-  </Svg>
-);
-
 export type GiftKind = 'hug' | 'kiss' | 'hearts' | 'coffee';
 
 export const GiftArt: React.FC<{ kind: GiftKind; width: number }> = ({ kind, width }) => (

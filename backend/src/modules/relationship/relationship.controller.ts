@@ -6,17 +6,8 @@ import { CoupleModel } from '../couples/couple.model';
 import { NotificationModel } from '../notifications/notification.model';
 import { BucketListModel } from './bucketList.model';
 import { DailyQuestionModel, IDailyQuestion } from './dailyQuestion.model';
+import { DAILY_QUESTIONS } from './dailyQuestions';
 import { LoveLetterModel } from './loveLetter.model';
-
-const DAILY_QUESTIONS = [
-  'What is your favorite memory of us from this past month?',
-  'If we could teleport anywhere together right now, where would we go?',
-  'What little thing did I do recently that made you smile?',
-  'What song reminds you of me the most?',
-  'What is one dream you want us to achieve together this year?',
-  'When did you first realize you were falling for me?',
-  'What is your favorite comfort food we should cook together?',
-];
 
 const GIFTS: Record<string, string> = {
   hug: 'A warm hug',
@@ -43,16 +34,20 @@ function sealAnswers(question: Pick<IDailyQuestion, 'answers'>, userId: string) 
 export async function getTodayQuestion(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
   try {
     const dateKey = new Date().toISOString().slice(0, 10);
-    let doc = await DailyQuestionModel.findOne({ coupleId: req.user!.coupleId, dateKey });
+    const { coupleId } = req.user!;
+    let doc = await DailyQuestionModel.findOne({ coupleId, dateKey });
     if (!doc) {
-      const idx = Math.floor(Date.now() / (1000 * 60 * 60 * 24)) % DAILY_QUESTIONS.length;
-      doc = await DailyQuestionModel.create({
-        coupleId: req.user!.coupleId,
-        dateKey,
-        question: DAILY_QUESTIONS[idx],
-        answers: [],
-      });
+      const asked = new Set(await DailyQuestionModel.distinct('question', { coupleId }));
+      const fresh = DAILY_QUESTIONS.filter((question) => !asked.has(question));
+      const pool = fresh.length > 0 ? fresh : DAILY_QUESTIONS;
+      // Both phones may ask at the same moment. Whoever is first decides, and the other gets the same question.
+      doc = await DailyQuestionModel.findOneAndUpdate(
+        { coupleId, dateKey },
+        { $setOnInsert: { question: pool[Math.floor(Math.random() * pool.length)], answers: [] } },
+        { new: true, upsert: true },
+      ).catch(() => DailyQuestionModel.findOne({ coupleId, dateKey }));
     }
+    if (!doc) return next(new AppError("Could not prepare today's question", 500, 'QUESTION_UNAVAILABLE'));
     const history = await DailyQuestionModel.find({
       coupleId: req.user!.coupleId,
       dateKey: { $ne: dateKey },
@@ -200,16 +195,17 @@ export async function sendVirtualGift(req: AuthenticatedRequest, res: Response, 
     if (!GIFTS[giftType]) return next(new AppError('Unknown gift', 400, 'UNKNOWN_GIFT'));
     const couple = await CoupleModel.findById(req.user!.coupleId);
     const recipientId = couple?.members.find((m) => m.toString() !== req.user!.userId);
+    const message = String(req.body.message ?? '').trim().slice(0, 200);
     if (recipientId) {
       await NotificationModel.create({
         userId: recipientId,
         coupleId: req.user!.coupleId,
         type: 'gift',
         title: `${GIFTS[giftType]} for you`,
-        body: req.body.message || 'Your partner sent you a little love!',
+        body: message || 'Sent with love.',
         data: { giftType },
       });
-      getIo()?.to(userRoom(String(recipientId))).emit('gift:received', { giftType, fromUserId: req.user!.userId });
+      getIo()?.to(userRoom(String(recipientId))).emit('gift:received', { giftType, message, fromUserId: req.user!.userId });
     }
     res.status(201).json({ success: true, data: { giftType, sentAt: new Date() } });
   } catch (error) {

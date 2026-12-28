@@ -42,6 +42,7 @@ export const OnboardingScreen: React.FC<{ onDone: () => void }> = ({ onDone }) =
 
   return (
     <Screen
+      painted
       scroll={false}
       header={
         <View style={styles.header}>

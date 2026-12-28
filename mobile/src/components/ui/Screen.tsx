@@ -16,14 +16,16 @@ interface Props {
   header?: React.ReactNode;
   footer?: React.ReactNode;
   gap?: number;
+  /** The watercolour, for the pages before you are inside: welcome, sign in, pairing. */
+  painted?: boolean;
   onRefresh?: () => void;
   refreshing?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
 }
 
-/** The page every screen sits on: watercolour in light mode, plum night in dark mode. */
+/** The page every screen sits on: warm cream fading to lavender, or plum night. */
 export const Screen: React.FC<Props> = ({
-  children, scroll = true, tabbed = false, header, footer, gap = 18, onRefresh, refreshing = false, contentStyle,
+  children, scroll = true, tabbed = false, header, footer, gap = 18, painted = false, onRefresh, refreshing = false, contentStyle,
 }) => {
   const { theme } = useTheme();
   const { insets, gutter, maxContentWidth, tabBarSpace } = useLayout();
@@ -56,7 +58,7 @@ export const Screen: React.FC<Props> = ({
     </KeyboardAvoidingView>
   );
 
-  if (theme.isDark) return <LinearGradient colors={theme.gradients.page} style={styles.fill}>{body}</LinearGradient>;
+  if (theme.isDark || !painted) return <LinearGradient colors={theme.gradients.page} style={styles.fill}>{body}</LinearGradient>;
   return (
     <ImageBackground source={require('../../assets/home-bg.jpg')} resizeMode="cover" style={[styles.fill, { backgroundColor: theme.colors.background }]}>
       {body}

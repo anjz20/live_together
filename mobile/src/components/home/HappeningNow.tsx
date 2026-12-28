@@ -1,13 +1,14 @@
-import { ChevronRight, Clapperboard, Music } from 'lucide-react-native';
+import { Clapperboard, Music2 } from 'lucide-react-native';
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { useCouple } from '../../hooks/useCouple';
 import { createStyles } from '../../theme/createStyles';
 import { useTheme } from '../../theme/ThemeProvider';
-import { Radii, Shadows, Typography } from '../../theme/tokens';
-import { GameArt } from '../games/art/GameArt';
+import { Radii, Typography } from '../../theme/tokens';
 import { GAMES } from '../games/gameCatalog';
+import { GameArt } from '../games/art/GameArt';
 import { useGameStatuses } from '../games/gameStatus';
+import { videoThumbnail, youtubeId } from '../media/links';
 import { PressableScale } from '../ui/PressableScale';
 
 interface Item {
@@ -15,10 +16,11 @@ interface Item {
   art: React.ReactNode;
   title: string;
   detail: string;
+  action: string;
   open: () => void;
 }
 
-/** Things already in motion between you. Shows nothing when nothing is. */
+/** Whatever is in motion between you, from the live state. Shows nothing when nothing is. */
 export const HappeningNow: React.FC<{ onNavigate: (screen: string, params?: object) => void }> = ({ onNavigate }) => {
   const { theme } = useTheme();
   const styles = useStyles();
@@ -27,26 +29,40 @@ export const HappeningNow: React.FC<{ onNavigate: (screen: string, params?: obje
   if (!live) return null;
 
   const items: Item[] = [];
-  for (const game of live.games) {
-    const status = statusOf(game.gameType);
-    if (status) {
-      const info = GAMES[game.gameType];
-      items.push({ key: game.sessionId, art: <GameArt type={game.gameType} width={44} />, title: info.title, detail: status.label, open: () => onNavigate(info.route) });
-    }
-  }
   const { video, music } = live.media;
   if (video?.isPlaying) {
-    items.push({ key: 'video', art: <Clapperboard size={22} color={theme.colors.roseInk} />, title: video.title, detail: 'Playing now', open: () => onNavigate('Together', { mode: 'video' }) });
+    const id = youtubeId(video.url);
+    items.push({
+      key: 'video',
+      art: id ? <Image source={{ uri: videoThumbnail(id) }} style={styles.image} /> : <Clapperboard size={22} color={theme.colors.text} strokeWidth={1.6} />,
+      title: video.title || 'A video',
+      detail: 'Playing now',
+      action: 'Watch',
+      open: () => onNavigate('Together', { mode: 'video' }),
+    });
   }
   if (music?.isPlaying) {
-    items.push({ key: 'music', art: <Music size={22} color={theme.colors.violetInk} />, title: music.track, detail: 'Playing now', open: () => onNavigate('Together', { mode: 'song' }) });
+    items.push({
+      key: 'music',
+      art: music.artworkUrl ? <Image source={{ uri: music.artworkUrl }} style={styles.image} /> : <Music2 size={22} color={theme.colors.text} strokeWidth={1.6} />,
+      title: music.track || 'A song',
+      detail: 'Playing now',
+      action: 'Listen',
+      open: () => onNavigate('Together', { mode: 'song' }),
+    });
+  }
+  for (const game of live.games) {
+    const status = statusOf(game.gameType);
+    if (!status) continue;
+    const info = GAMES[game.gameType];
+    items.push({ key: game.sessionId, art: <GameArt type={game.gameType} width={42} />, title: info.title, detail: status.label, action: status.action, open: () => onNavigate(info.route) });
   }
   if (items.length === 0) return null;
 
   return (
     <View style={styles.list}>
       {items.slice(0, 3).map((item) => (
-        <PressableScale key={item.key} onPress={item.open} scaleTo={0.98} accessibilityLabel={`${item.title}, ${item.detail}`} style={styles.row}>
+        <PressableScale key={item.key} onPress={item.open} scaleTo={0.985} accessibilityLabel={`${item.title}, ${item.detail}. ${item.action}`} style={styles.row}>
           <View style={styles.art}>{item.art}</View>
           <View style={styles.flex}>
             <Text style={styles.title} numberOfLines={1}>
@@ -56,7 +72,7 @@ export const HappeningNow: React.FC<{ onNavigate: (screen: string, params?: obje
               {item.detail}
             </Text>
           </View>
-          <ChevronRight size={18} color={theme.colors.textSecondary} />
+          <Text style={styles.action}>{item.action}</Text>
         </PressableScale>
       ))}
     </View>
@@ -64,10 +80,12 @@ export const HappeningNow: React.FC<{ onNavigate: (screen: string, params?: obje
 };
 
 const useStyles = createStyles((theme) => ({
-  list: { gap: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: Radii.lg, paddingVertical: 9, paddingHorizontal: 12, backgroundColor: theme.colors.card, ...Shadows.card },
-  art: { width: 46, alignItems: 'center' },
+  list: { gap: 14 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  art: { width: 54, height: 54, borderRadius: Radii.sm, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.creamTint },
+  image: { width: '100%', height: '100%' },
   flex: { flex: 1 },
-  title: { ...Typography.h3, color: theme.colors.text },
-  detail: { ...Typography.caption, color: theme.colors.textSecondary },
+  title: { ...Typography.h3, fontWeight: '600', color: theme.colors.text },
+  detail: { ...Typography.caption, fontWeight: '400', color: theme.colors.textSecondary },
+  action: { ...Typography.label, color: theme.colors.roseInk },
 }));

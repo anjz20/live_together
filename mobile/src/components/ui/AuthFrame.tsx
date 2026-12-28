@@ -9,7 +9,7 @@ import { TogetherLogo } from './TogetherLogo';
 export const AuthFrame: React.FC<{ title: string; subtitle: string; children: React.ReactNode }> = ({ title, subtitle, children }) => {
   const styles = useStyles();
   return (
-    <Screen contentStyle={styles.content}>
+    <Screen painted contentStyle={styles.content}>
       <View style={styles.intro}>
         <TogetherLogo size={54} />
         <Text style={styles.title} accessibilityRole="header">

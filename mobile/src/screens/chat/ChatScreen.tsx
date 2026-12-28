@@ -1,263 +1,240 @@
-import { CheckCheck, Heart, Mic, Phone, Plus, Send, Video } from 'lucide-react-native';
-import React, { useEffect, useState } from 'react';
-import {
-  FlatList,
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useSelector } from 'react-redux';
-import { PartnerAvatar } from '../../components/ui/PartnerAvatar';
-import { api } from '../../services/api';
-import { getSocket } from '../../services/socket';
-import { RootState } from '../../store';
+import { Phone, Reply, Trash2, Video } from 'lucide-react-native';
+import React, { useCallback, useState } from 'react';
+import { FlatList, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { EnvelopeArt } from '../../components/art/KeepsakeArt';
+import { Composer } from '../../components/chat/Composer';
+import { MessageBubble } from '../../components/chat/MessageBubble';
+import { TypingBubble } from '../../components/chat/TypingBubble';
+import { Avatar } from '../../components/ui/Avatar';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { IconButton } from '../../components/ui/IconButton';
+import { LoadingSkeleton } from '../../components/ui/LoadingSkeleton';
+import { PressableScale } from '../../components/ui/PressableScale';
+import { Screen } from '../../components/ui/Screen';
+import { Sheet } from '../../components/ui/Sheet';
+import { useAppDispatch } from '../../hooks/useAppStore';
+import { ChatMessage, useChat } from '../../hooks/useChat';
+import { useCouple } from '../../hooks/useCouple';
+import { useLayout } from '../../hooks/useLayout';
+import { startCall } from '../../services/calls';
+import { pickPhoto } from '../../services/photos';
+import { toast } from '../../services/toast';
+import { CallType } from '../../store/callSlice';
+import { createStyles } from '../../theme/createStyles';
 import { useTheme } from '../../theme/ThemeProvider';
-import { BrandColors, Radii, Shadows, Spacing, Typography } from '../../theme/tokens';
+import { Radii, Typography } from '../../theme/tokens';
+import { formatDay, timeAgo } from '../../utils/dates';
+
+const REACTIONS = ['❤️', '😂', '😍', '🥺', '😮', '👍'];
+const RUN_GAP_MS = 5 * 60 * 1000;
+const sameDay = (a?: ChatMessage, b?: ChatMessage) => Boolean(a && b && new Date(a.createdAt).toDateString() === new Date(b.createdAt).toDateString());
+const summary = (message: { text?: string; type: string }) => message.text || (message.type === 'image' ? 'Photo' : 'Message');
 
 export const ChatScreen: React.FC = () => {
   const { theme } = useTheme();
-  const user = useSelector((s: RootState) => s.auth.user);
-  const partner = useSelector((s: RootState) => s.couple.partner);
-  const [messages, setMessages] = useState<any[]>([]);
-  const [text, setText] = useState('');
-  const [partnerTyping, setPartnerTyping] = useState(false);
-  const [partnerOnline, setPartnerOnline] = useState<boolean>(partner?.isOnline ?? true);
+  const styles = useStyles();
+  const dispatch = useAppDispatch();
+  const { contentWidth } = useLayout();
+  const { me, partner, partnerLive, connection, isPreview } = useCouple();
+  const chat = useChat();
+  const [chosen, setChosen] = useState<ChatMessage | null>(null);
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const { messages } = chat;
+  const typing = Boolean(partnerLive?.isTyping);
+  const nameOf = (id: string) => (id === me.id ? 'You' : partner.name);
 
-  useEffect(() => {
-    api
-      .get('/chat/messages')
-      .then((res) => {
-        const list: any[] = res.data.data || [];
-        setMessages(list);
-        const unreadIds = list.filter((m) => m.senderId !== user?.id && !m.readAt).map((m) => m._id);
-        if (unreadIds.length > 0) getSocket()?.emit('chat:read', unreadIds);
-      })
-      .catch(() => {});
+  const status = typing
+    ? 'typing…'
+    : partner.connection === 'online'
+      ? 'Online now'
+      : partner.connection === 'reconnecting'
+        ? 'Reconnecting…'
+        : partner.lastSeen
+          ? `Last here ${timeAgo(partner.lastSeen)}`
+          : 'Offline';
 
-    const socket = getSocket();
-    if (!socket) return;
-
-    const onNew = (msg: any) => {
-      setMessages((prev) => (prev.some((m) => m._id === msg._id) ? prev : [...prev, msg]));
-      if (msg.senderId !== user?.id && msg._id) {
-        socket.emit('chat:read', [msg._id]);
-      }
-    };
-    const onTyping = (data: { userId: string; isTyping: boolean }) => {
-      if (data.userId !== user?.id) setPartnerTyping(data.isTyping);
-    };
-    const onPresence = (data: { userId: string; isOnline: boolean }) => {
-      if (data.userId !== user?.id) setPartnerOnline(data.isOnline);
-    };
-    const onRead = (data: { messageIds: string[]; readAt: string }) => {
-      setMessages((prev) =>
-        prev.map((m) => (data.messageIds.includes(m._id) ? { ...m, readAt: data.readAt } : m)),
-      );
-    };
-
-    socket.on('chat:new', onNew);
-    socket.on('chat:typing', onTyping);
-    socket.on('presence:update', onPresence);
-    socket.on('chat:read', onRead);
-    return () => {
-      socket.off('chat:new', onNew);
-      socket.off('chat:typing', onTyping);
-      socket.off('presence:update', onPresence);
-      socket.off('chat:read', onRead);
-    };
-  }, [user?.id]);
-
-  const sendMessage = () => {
-    if (!text.trim()) return;
-    const socket = getSocket();
-    if (socket?.connected) {
-      socket.emit('chat:send', { type: 'text', text: text.trim() });
-    } else {
-      api.post('/chat/messages', { type: 'text', text: text.trim() }).then((res) => {
-        setMessages((prev) => [...prev, res.data.data]);
-      });
-    }
-    setText('');
+  const ring = (type: CallType) => {
+    if (connection !== 'connected') return toast(isPreview ? 'Sign in with your partner to call them' : 'You are offline right now');
+    startCall(dispatch, type);
   };
 
-  const partnerName = partner?.displayName || 'Liam';
-  const statusText = partnerTyping ? 'Online • typing...' : partnerOnline ? 'Online' : 'Offline';
+  const quoteFor = (message: ChatMessage) => {
+    if (!message.replyTo) return null;
+    const original = typeof message.replyTo === 'string' ? messages.find((item) => item._id === message.replyTo) : message.replyTo;
+    return original ? { name: nameOf(original.senderId), text: summary(original) } : { name: 'Earlier message', text: 'No longer here' };
+  };
+
+  const { send } = chat;
+  const sendPhoto = useCallback(async () => {
+    if (isPreview) return toast('This is a preview. Sign in to send photos.');
+    const picked = await pickPhoto();
+    if (picked) send({ photo: picked });
+  }, [isPreview, send]);
+
+  const renderItem = ({ item, index }: { item: ChatMessage; index: number }) => {
+    // The list is upside down: the next index is the older message.
+    const older = messages[index + 1];
+    const newer = messages[index - 1];
+    const endsRun = !newer || newer.senderId !== item.senderId || !sameDay(newer, item) || Date.parse(newer.createdAt) - Date.parse(item.createdAt) > RUN_GAP_MS;
+    return (
+      <View>
+        {!sameDay(older, item) && <Text style={styles.day}>{formatDay(item.createdAt)}</Text>}
+        <MessageBubble
+          message={item}
+          mine={item.senderId === me.id}
+          endsRun={endsRun}
+          quoted={quoteFor(item)}
+          maxWidth={Math.min(contentWidth * 0.78, 420)}
+          onLove={() => chat.react(item, '❤️')}
+          onOptions={() => setChosen(item)}
+          onOpenPhoto={setPhoto}
+          onRetry={() => chat.retry(item)}
+        />
+      </View>
+    );
+  };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: '#FDF9FC' }]} edges={['top']}>
-      {/* Header */}
-      <View style={[styles.header, { backgroundColor: '#FFFFFF', borderBottomColor: theme.colors.border }]}>
-        <View style={styles.headerLeft}>
-          <PartnerAvatar name={partnerName} isOnline={partner?.isOnline ?? true} size={42} />
-          <View>
-            <Text style={[styles.headerTitle, { color: theme.colors.text }]}>{partnerName}</Text>
-            <Text style={[styles.headerStatus, { color: theme.colors.textSecondary }]}>{statusText}</Text>
+    <Screen
+      tabbed
+      scroll={false}
+      gap={0}
+      header={
+        <View style={styles.header}>
+          <Avatar name={partner.name} uri={partner.avatarUrl} size={46} connection={partner.connection} pulsing={typing} />
+          <View style={styles.flex}>
+            <Text style={styles.name} numberOfLines={1} accessibilityRole="header">
+              {partner.name}
+            </Text>
+            <Text style={[styles.status, typing && styles.typing]} accessibilityLiveRegion="polite">
+              {status}
+            </Text>
           </View>
+          <IconButton label={`Voice call ${partner.name}`} onPress={() => ring('audio')}>
+            <Phone size={18} color={theme.colors.violetInk} />
+          </IconButton>
+          <IconButton label={`Video call ${partner.name}`} onPress={() => ring('video')}>
+            <Video size={19} color={theme.colors.violetInk} />
+          </IconButton>
         </View>
-        <View style={styles.headerActions}>
-          <TouchableOpacity style={styles.callBtn}>
-            <Phone size={18} color="#7B3FE4" />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.callBtn}>
-            <Video size={18} color="#7B3FE4" />
-          </TouchableOpacity>
+      }
+      footer={
+        <Composer
+          partnerName={partner.name}
+          replyingTo={replyTo ? { name: nameOf(replyTo.senderId), text: summary(replyTo) } : null}
+          onCancelReply={() => setReplyTo(null)}
+          onTyping={chat.setTyping}
+          onPhoto={sendPhoto}
+          onSend={(text) => {
+            chat.send({ text, replyTo });
+            setReplyTo(null);
+          }}
+        />
+      }
+    >
+      {chat.loading && messages.length === 0 ? (
+        <View style={styles.loading}>
+          {[0.6, 0.42, 0.7, 0.5].map((share, index) => (
+            <LoadingSkeleton key={index} width={contentWidth * share} height={42} radius={21} style={index % 2 ? styles.right : undefined} />
+          ))}
         </View>
-      </View>
+      ) : messages.length === 0 ? (
+        <View style={styles.empty}>
+          <EmptyState
+            art={<EnvelopeArt width={130} />}
+            title={chat.error ? 'Your messages are out of reach' : 'The first line is yours'}
+            text={chat.error ?? `Everything you and ${partner.name} write stays between the two of you.`}
+            action={chat.error ? 'Try again' : undefined}
+            onAction={chat.reload}
+          />
+        </View>
+      ) : (
+        <FlatList
+          data={messages}
+          inverted
+          keyExtractor={(item) => item.clientId ?? item._id}
+          renderItem={renderItem}
+          onEndReached={chat.loadOlder}
+          onEndReachedThreshold={0.4}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.list}
+          ListHeaderComponent={typing ? <TypingBubble name={partner.name} /> : null}
+        />
+      )}
 
-      {/* Messages */}
-      <FlatList
-        data={messages}
-        keyExtractor={(item, idx) => item._id || String(idx)}
-        contentContainerStyle={styles.list}
-        ListHeaderComponent={
-          <View style={styles.datePillWrap}>
-            <View style={[styles.datePill, Shadows.card]}>
-              <Text style={[styles.datePillText, { color: theme.colors.textSecondary }]}>Today</Text>
-            </View>
-          </View>
-        }
-        renderItem={({ item }) => {
-          const isMe = item.senderId === user?.id;
-          const timeLabel = item.createdAt
-            ? new Date(item.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-            : '';
-
-          if (isMe) {
+      <Sheet visible={Boolean(chosen)} title={chosen?.senderId === me.id ? 'Your message' : `${partner.name}'s message`} subtitle={chosen ? summary(chosen).slice(0, 90) : undefined} onClose={() => setChosen(null)}>
+        <View style={styles.reactions}>
+          {REACTIONS.map((emoji) => {
+            const mine = chosen?.reactions.some((item) => item.userId === me.id && item.emoji === emoji);
             return (
-              <View style={styles.myWrap}>
-                <LinearGradient
-                  colors={[BrandColors.deepPurple, BrandColors.primaryRose]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={[styles.bubble, styles.myBubble]}
-                >
-                  <Text style={styles.myText}>{item.text}</Text>
-                </LinearGradient>
-                <View style={styles.myMeta}>
-                  <Text style={[styles.timeText, { color: theme.colors.textSecondary }]}>{timeLabel}</Text>
-                  <CheckCheck size={13} color="#7B3FE4" />
-                </View>
-              </View>
-            );
-          }
-
-          return (
-            <View style={styles.partnerWrap}>
-              <View style={[styles.bubble, styles.partnerBubble, Shadows.card]}>
-                <Text style={{ color: theme.colors.text, fontSize: 15, lineHeight: 21 }}>{item.text}</Text>
-              </View>
-              <View style={styles.partnerMeta}>
-                <View style={styles.reactionPill}>
-                  <Heart size={11} color="#E65D8E" />
-                  <Text style={styles.reactionCount}>1</Text>
-                </View>
-                <Text style={[styles.timeText, { color: theme.colors.textSecondary }]}>{timeLabel}</Text>
-              </View>
-            </View>
-          );
-        }}
-      />
-
-      {/* Input Bar */}
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={styles.inputOuter}>
-          <View style={[styles.inputPill, Shadows.card]}>
-            <TouchableOpacity style={styles.plusBtn}>
-              <Plus color={theme.colors.textSecondary} size={20} />
-            </TouchableOpacity>
-            <TextInput
-              value={text}
-              onChangeText={(val) => {
-                setText(val);
-                getSocket()?.emit('chat:typing', { isTyping: val.length > 0 });
-              }}
-              placeholder="Write a sweet note..."
-              placeholderTextColor={theme.colors.textSecondary}
-              style={[styles.input, { color: theme.colors.text }]}
-            />
-            <TouchableOpacity style={styles.micBtn}>
-              <Mic color={theme.colors.textSecondary} size={19} />
-            </TouchableOpacity>
-            <TouchableOpacity onPress={sendMessage}>
-              <LinearGradient
-                colors={[BrandColors.deepPurple, BrandColors.primaryRose]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.sendBtn}
+              <PressableScale
+                key={emoji}
+                accessibilityLabel={`React with ${emoji}`}
+                accessibilityState={{ selected: mine }}
+                style={[styles.reaction, mine && styles.reacted]}
+                onPress={() => {
+                  if (chosen) chat.react(chosen, emoji);
+                  setChosen(null);
+                }}
               >
-                <Send color="#FFFFFF" size={16} />
-              </LinearGradient>
-            </TouchableOpacity>
-          </View>
+                <Text style={styles.emoji}>{emoji}</Text>
+              </PressableScale>
+            );
+          })}
         </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+        <PressableScale
+          style={styles.option}
+          accessibilityLabel="Reply"
+          onPress={() => {
+            setReplyTo(chosen);
+            setChosen(null);
+          }}
+        >
+          <Reply size={19} color={theme.colors.violetInk} />
+          <Text style={styles.optionText}>Reply</Text>
+        </PressableScale>
+        {chosen?.senderId === me.id && (
+          <PressableScale
+            style={styles.option}
+            accessibilityLabel="Delete for both of you"
+            onPress={() => {
+              if (chosen) chat.remove(chosen);
+              setChosen(null);
+            }}
+          >
+            <Trash2 size={19} color={theme.colors.danger} />
+            <Text style={[styles.optionText, { color: theme.colors.danger }]}>Delete for both of you</Text>
+          </PressableScale>
+        )}
+      </Sheet>
+
+      <Modal visible={Boolean(photo)} transparent animationType="fade" onRequestClose={() => setPhoto(null)} statusBarTranslucent>
+        <Pressable style={styles.viewer} onPress={() => setPhoto(null)} accessibilityLabel="Close photo">
+          {photo && <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} resizeMode="contain" />}
+        </Pressable>
+      </Modal>
+    </Screen>
   );
 };
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-  },
-  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  headerTitle: { ...Typography.h3, fontSize: 16, fontWeight: '700' },
-  headerStatus: { ...Typography.caption, fontSize: 12 },
-  headerActions: { flexDirection: 'row', gap: 10 },
-  callBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#F2EAFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  list: { padding: Spacing.md, gap: 12, paddingBottom: 20 },
-  datePillWrap: { alignItems: 'center', marginBottom: 8 },
-  datePill: { backgroundColor: '#FFFFFF', paddingHorizontal: 14, paddingVertical: 5, borderRadius: Radii.pill },
-  datePillText: { ...Typography.caption, fontSize: 12, fontWeight: '500' },
-  bubble: { maxWidth: '78%', paddingHorizontal: 15, paddingVertical: 11, borderRadius: 20 },
-  myWrap: { alignSelf: 'flex-end', alignItems: 'flex-end', gap: 4 },
-  myBubble: { borderBottomRightRadius: 6 },
-  myText: { color: '#FFFFFF', fontSize: 15, lineHeight: 21 },
-  myMeta: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingRight: 4 },
-  partnerWrap: { alignSelf: 'flex-start', alignItems: 'flex-start', gap: 4 },
-  partnerBubble: { backgroundColor: '#FFFFFF', borderBottomLeftRadius: 6 },
-  partnerMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 4 },
-  reactionPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#FCEAF2',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: Radii.pill,
-  },
-  reactionCount: { fontSize: 11, fontWeight: '700', color: '#E65D8E' },
-  timeText: { fontSize: 11 },
-  inputOuter: { paddingHorizontal: Spacing.md, paddingBottom: 88, paddingTop: 6 },
-  inputPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: Radii.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    gap: 6,
-  },
-  plusBtn: { padding: 6 },
-  input: { flex: 1, fontSize: 15, paddingVertical: 6 },
-  micBtn: { padding: 6 },
-  sendBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
-});
+const useStyles = createStyles((theme) => ({
+  flex: { flex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  name: { ...Typography.h2, color: theme.colors.text },
+  status: { ...Typography.caption, color: theme.colors.textSecondary },
+  typing: { color: theme.colors.roseInk, fontWeight: '600' },
+  list: { paddingVertical: 8 },
+  day: { ...Typography.caption, alignSelf: 'center', marginTop: 16, marginBottom: 10, paddingHorizontal: 12, paddingVertical: 3, borderRadius: Radii.pill, overflow: 'hidden', color: theme.colors.textSecondary, backgroundColor: theme.colors.glass },
+  loading: { flex: 1, justifyContent: 'flex-end', gap: 12, paddingBottom: 16 },
+  right: { alignSelf: 'flex-end' },
+  empty: { flex: 1, justifyContent: 'center' },
+  reactions: { flexDirection: 'row', justifyContent: 'space-between' },
+  reaction: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  reacted: { backgroundColor: theme.colors.roseTint },
+  emoji: { fontSize: 27, lineHeight: 36 },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 46 },
+  optionText: { ...Typography.h3, color: theme.colors.text },
+  viewer: { flex: 1, backgroundColor: 'rgba(20,10,28,0.94)' },
+}));

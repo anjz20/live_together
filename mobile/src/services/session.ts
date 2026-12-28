@@ -18,6 +18,7 @@ const toProfile = (raw: any): UserProfile => ({
   coupleId: raw.coupleId ?? null,
   avatarUrl: raw.avatarUrl,
   bio: raw.bio,
+  preferences: raw.preferences,
 });
 
 /** Shows this profile everywhere and remembers it, so the app can open without a connection. */

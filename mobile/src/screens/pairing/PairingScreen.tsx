@@ -82,6 +82,7 @@ export const PairingScreen: React.FC = () => {
 
   return (
     <Screen
+      painted
       onRefresh={refresh}
       refreshing={refreshing}
       header={

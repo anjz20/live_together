@@ -11,6 +11,7 @@ import { GiftHost } from '../components/overlays/GiftHost';
 import { InviteLinkHost } from '../components/overlays/InviteLinkHost';
 import { ToastHost } from '../components/ui/Toast';
 import { useAppDispatch, useAppSelector } from '../hooks/useAppStore';
+import { useInviteLinks } from '../hooks/useInviteLinks';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { OnboardingScreen } from '../screens/auth/OnboardingScreen';
@@ -131,6 +132,7 @@ function useSession() {
 export const RootNavigator: React.FC = () => {
   const { theme } = useTheme();
   const { ready, isAuthenticated, coupleId, showOnboarding, finishOnboarding } = useSession();
+  useInviteLinks();
   const navigationTheme = useMemo(
     () => ({
       ...DefaultTheme,

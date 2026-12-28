@@ -1,142 +1,204 @@
-import { ArrowLeft, ChevronRight, CloudRain, Heart, Lock, MailOpen, PenLine, Sparkles, Sun } from 'lucide-react-native';
-import React from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useSelector } from 'react-redux';
-import { RootState } from '../../store';
+import { Lock, MailOpen, PenLine } from 'lucide-react-native';
+import React, { useState } from 'react';
+import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { CustomInput } from '../../components/ui/CustomInput';
+import { GradientButton } from '../../components/ui/GradientButton';
+import { IconButton } from '../../components/ui/IconButton';
+import { PressableScale } from '../../components/ui/PressableScale';
+import { ResourceState } from '../../components/ui/ResourceState';
+import { Screen } from '../../components/ui/Screen';
+import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import { SegmentedControl } from '../../components/ui/SegmentedControl';
+import { Sheet } from '../../components/ui/Sheet';
+import { useCouple } from '../../hooks/useCouple';
+import { useLayout } from '../../hooks/useLayout';
+import { useResource } from '../../hooks/useResource';
+import { useSocketEvent } from '../../hooks/useSocketEvent';
+import { api, errorMessage } from '../../services/api';
+import { haptic } from '../../services/haptics';
+import { toast } from '../../services/toast';
+import { createStyles } from '../../theme/createStyles';
 import { useTheme } from '../../theme/ThemeProvider';
-import { Radii, Shadows, Spacing, Typography } from '../../theme/tokens';
+import { Radii, Typography } from '../../theme/tokens';
+import { Letter, LetterMood } from '../../types/keepsakes';
+import { formatDate } from '../../utils/dates';
 
-export const OpenWhenLettersScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
+/** Completes "Open when…". */
+const MOODS: Record<LetterMood, string> = {
+  miss_me: 'you miss me',
+  sad: 'you are sad',
+  happy: 'you are happy',
+  motivation: 'you need a push',
+  anniversary: 'it is our day',
+  custom: 'you feel like it',
+};
+const MOOD_KEYS = Object.keys(MOODS) as LetterMood[];
+const BLANK = { mood: 'miss_me' as LetterMood, title: '', body: '' };
+
+export const OpenWhenLettersScreen: React.FC = () => {
   const { theme } = useTheme();
-  const partnerName = useSelector((s: RootState) => s.couple.partner?.displayName) || 'Liam';
+  const styles = useStyles();
+  const { insets, maxContentWidth } = useLayout();
+  const { me, partner } = useCouple();
+  const { data, loading, error, reload, refresh, refreshing } = useResource<Letter[]>('/relationship/letters', []);
+  const [box, setBox] = useState<'received' | 'sent'>('received');
+  const [reading, setReading] = useState<Letter | null>(null);
+  const [asking, setAsking] = useState<Letter | null>(null);
+  const [writing, setWriting] = useState(false);
+  const [draft, setDraft] = useState(BLANK);
+  const [problems, setProblems] = useState<{ title?: string; body?: string }>({});
+  const [busy, setBusy] = useState(false);
+  useSocketEvent<{ kind: string }>('relationship:updated', ({ kind }) => kind === 'letters' && reload());
 
-  const letters = [
-    {
-      id: '1',
-      title: 'Open when you miss me',
-      status: `From ${partnerName} • Ready to open`,
-      icon: Heart,
-      bg: '#FCEAF2',
-      color: '#E65D8E',
-      highlight: true,
-      right: 'chevron',
-    },
-    {
-      id: '2',
-      title: "Open when you're sad",
-      status: `From ${partnerName} • Sealed`,
-      icon: CloudRain,
-      bg: '#F2EAFF',
-      color: '#7B3FE4',
-      highlight: false,
-      right: 'lock',
-    },
-    {
-      id: '3',
-      title: "Open when you're happy",
-      status: `From ${partnerName} • Opened Nov 18`,
-      icon: Sun,
-      bg: '#F2EAFF',
-      color: '#7B3FE4',
-      highlight: false,
-      right: 'mail',
-    },
-    {
-      id: '4',
-      title: 'Open when you need motivation',
-      status: `From ${partnerName} • Ready to open`,
-      icon: Sparkles,
-      bg: '#FCEAF2',
-      color: '#E65D8E',
-      highlight: false,
-      right: 'chevron',
-    },
-  ];
+  const letters = data.filter((letter) => (box === 'received' ? letter.recipientId === me.id : letter.authorId === me.id));
+
+  const press = (letter: Letter) => {
+    if (letter.body !== null) return setReading(letter);
+    setAsking(letter);
+  };
+
+  const unseal = async () => {
+    if (!asking) return;
+    setBusy(true);
+    try {
+      const res = await api.post(`/relationship/letters/${asking._id}/open`);
+      haptic('heartbeat');
+      setAsking(null);
+      setReading(res.data.data);
+      reload();
+    } catch (err) {
+      toast(errorMessage(err, 'Could not open it. Try again.'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const send = async () => {
+    const found = { title: draft.title.trim() ? undefined : 'Give it a title.', body: draft.body.trim() ? undefined : 'Write your letter first.' };
+    setProblems(found);
+    if (found.title || found.body) return;
+    setBusy(true);
+    try {
+      await api.post('/relationship/letters', { promptCategory: draft.mood, title: draft.title.trim(), body: draft.body.trim() });
+      haptic('success');
+      toast(`Sealed for ${partner.name}`, 'love');
+      setWriting(false);
+      setDraft(BLANK);
+      setBox('sent');
+      reload();
+    } catch (err) {
+      setProblems({ body: errorMessage(err, 'Could not send it. Try again.') });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: '#FDF9FC' }]} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <TouchableOpacity style={[styles.iconBtn, Shadows.card]} onPress={() => navigation.goBack()}>
-            <ArrowLeft size={18} color={theme.colors.text} />
-          </TouchableOpacity>
-          <Text style={[styles.headerTitle, { color: theme.colors.text }]}>Open When Letters</Text>
-          <TouchableOpacity
-            style={[styles.composeBtn, Shadows.card]}
-            onPress={() => Alert.alert('Write Letter', 'Compose a new Open When letter for your partner!')}
-          >
-            <PenLine size={16} color="#7B3FE4" />
-          </TouchableOpacity>
-        </View>
-
-        <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
-          Sealed envelopes from {partnerName}, waiting for the right moment.
-        </Text>
-
-        <View style={styles.list}>
-          {letters.map((item) => {
-            const Icon = item.icon;
-            const content = (
-              <>
-                <View style={[styles.badge, { backgroundColor: item.bg }]}>
-                  <Icon size={20} color={item.color} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.cardTitle, { color: theme.colors.text }]}>{item.title}</Text>
-                  <Text style={[styles.cardSub, { color: theme.colors.textSecondary }]}>{item.status}</Text>
-                </View>
-                {item.right === 'lock' ? (
-                  <Lock size={17} color={theme.colors.textSecondary} />
-                ) : item.right === 'mail' ? (
-                  <MailOpen size={17} color="#7B3FE4" />
-                ) : (
-                  <ChevronRight size={18} color={theme.colors.textSecondary} />
-                )}
-              </>
-            );
-
-            if (item.highlight) {
-              return (
-                <TouchableOpacity
-                  key={item.id}
-                  onPress={() => Alert.alert(item.title, `A heartfelt note from ${partnerName} awaits.`)}
-                >
-                  <LinearGradient colors={['#FDF0F7', '#FFFFFF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.card, Shadows.card]}>
-                    {content}
-                  </LinearGradient>
-                </TouchableOpacity>
-              );
-            }
-
+    <Screen
+      header={
+        <ScreenHeader
+          title="Letters"
+          right={
+            <IconButton label="Write a letter" onPress={() => setWriting(true)}>
+              <PenLine size={18} color={theme.colors.text} />
+            </IconButton>
+          }
+        />
+      }
+      gap={22}
+      onRefresh={refresh}
+      refreshing={refreshing}
+    >
+      <SegmentedControl options={['received', 'sent'] as const} value={box} onChange={setBox} labels={{ received: 'For you', sent: `For ${partner.name}` }} />
+      <ResourceState
+        loading={loading}
+        error={error}
+        onRetry={reload}
+        isEmpty={letters.length === 0}
+        empty={
+          box === 'received'
+            ? { title: 'Nothing sealed for you yet', text: `Letters from ${partner.name} wait here until the moment they were written for.` }
+            : { title: 'Write one for later', text: `${partner.name} opens it on the day it is needed.`, action: 'Write a letter', onAction: () => setWriting(true) }
+        }
+      >
+        <View>
+          {letters.map((letter, index) => {
+            const Icon = letter.isOpened ? MailOpen : Lock;
+            const state = letter.isOpened ? `Opened ${formatDate(letter.openedAt)}` : box === 'received' ? 'Sealed' : 'Not opened yet';
             return (
-              <TouchableOpacity
-                key={item.id}
-                style={[styles.card, { backgroundColor: '#FFFFFF' }, Shadows.card]}
-                onPress={() => Alert.alert(item.title, `Status: ${item.status}`)}
-              >
-                {content}
-              </TouchableOpacity>
+              <PressableScale key={letter._id} scaleTo={0.99} onPress={() => press(letter)} accessibilityLabel={`Open when ${MOODS[letter.promptCategory]}. ${letter.title}. ${state}`} style={[styles.row, index > 0 && styles.divided]}>
+                <View style={styles.flex}>
+                  <Text style={styles.when}>Open when {MOODS[letter.promptCategory]}</Text>
+                  <Text style={styles.detail} numberOfLines={1}>
+                    {letter.title}
+                  </Text>
+                </View>
+                <View style={styles.state}>
+                  <Icon size={16} color={letter.isOpened ? theme.colors.textSecondary : theme.colors.roseInk} strokeWidth={1.8} />
+                  <Text style={styles.stateText}>{state}</Text>
+                </View>
+              </PressableScale>
             );
           })}
         </View>
-      </ScrollView>
-    </SafeAreaView>
+      </ResourceState>
+
+      <Sheet visible={Boolean(asking)} title={asking ? `Open when ${MOODS[asking.promptCategory]}` : ''} subtitle={`${partner.name} will see that you opened it. It cannot be sealed again.`} onClose={() => setAsking(null)}>
+        <GradientButton title="Open it now" loading={busy} onPress={unseal} />
+        <GradientButton title="Keep it for later" variant="ghost" onPress={() => setAsking(null)} />
+      </Sheet>
+
+      <Sheet visible={writing} title={`A letter for ${partner.name}`} onClose={() => setWriting(false)}>
+        <Text style={styles.label}>Open when</Text>
+        <View style={styles.moods}>
+          {MOOD_KEYS.map((mood) => (
+            <PressableScale key={mood} onPress={() => setDraft({ ...draft, mood })} accessibilityState={{ selected: draft.mood === mood }} accessibilityLabel={`Open when ${MOODS[mood]}`} style={[styles.mood, draft.mood === mood && styles.chosen]}>
+              <Text style={[styles.moodText, draft.mood === mood && styles.chosenText]}>{MOODS[mood]}</Text>
+            </PressableScale>
+          ))}
+        </View>
+        <CustomInput label="Title" value={draft.title} error={problems.title} maxLength={100} onChangeText={(title) => setDraft({ ...draft, title })} />
+        <CustomInput label="Your letter" value={draft.body} error={problems.body} maxLength={5000} multiline onChangeText={(body) => setDraft({ ...draft, body })} />
+        <GradientButton title="Seal and send" loading={busy} onPress={send} />
+      </Sheet>
+
+      <Modal visible={Boolean(reading)} animationType="slide" onRequestClose={() => setReading(null)} statusBarTranslucent>
+        <View style={styles.paper}>
+          <ScrollView contentContainerStyle={[styles.page, { maxWidth: maxContentWidth, paddingTop: insets.top + 44, paddingBottom: insets.bottom + 32 }]}>
+            <Text style={styles.when}>Open when {reading && MOODS[reading.promptCategory]}</Text>
+            <Text style={styles.title}>{reading?.title}</Text>
+            <Text style={styles.body} selectable>
+              {reading?.body}
+            </Text>
+            <Text style={styles.sign}>
+              {reading?.authorId === me.id ? me.name : partner.name}, {formatDate(reading?.createdAt)}
+            </Text>
+            <GradientButton title="Close" variant="soft" onPress={() => setReading(null)} style={styles.close} />
+          </ScrollView>
+        </View>
+      </Modal>
+    </Screen>
   );
 };
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  scroll: { padding: Spacing.md, gap: Spacing.md },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  iconBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  composeBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#F2EAFF', alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { ...Typography.h3, fontSize: 16, fontWeight: '700' },
-  subtitle: { ...Typography.body, fontSize: 13, lineHeight: 19 },
-  list: { gap: 12 },
-  card: { flexDirection: 'row', alignItems: 'center', padding: 16, borderRadius: Radii.xl, gap: 14 },
-  badge: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  cardTitle: { ...Typography.h3, fontSize: 15, fontWeight: '700' },
-  cardSub: { ...Typography.caption, fontSize: 12, marginTop: 2 },
-});
+const useStyles = createStyles((theme) => ({
+  flex: { flex: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 18 },
+  divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.hairline },
+  when: { ...Typography.h2, fontSize: 18, lineHeight: 25, fontWeight: '400', color: theme.colors.text },
+  detail: { ...Typography.label, fontWeight: '400', color: theme.colors.textSecondary, marginTop: 1 },
+  state: { alignItems: 'flex-end', gap: 4, maxWidth: 110 },
+  stateText: { ...Typography.caption, fontWeight: '400', color: theme.colors.textSecondary, textAlign: 'right' },
+  label: { ...Typography.label, color: theme.colors.text },
+  moods: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  mood: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: Radii.pill, borderWidth: 1, borderColor: theme.colors.hairline },
+  chosen: { borderColor: theme.colors.roseInk, backgroundColor: theme.colors.roseTint },
+  moodText: { ...Typography.label, fontWeight: '400', color: theme.colors.textSecondary },
+  chosenText: { fontWeight: '600', color: theme.colors.roseInk },
+  paper: { flex: 1, backgroundColor: theme.isDark ? '#2A1A33' : '#FFFBF5' },
+  page: { width: '100%', alignSelf: 'center', paddingHorizontal: 30 },
+  title: { ...Typography.display, fontWeight: '400', color: theme.colors.text, marginTop: 10, marginBottom: 26 },
+  body: { ...Typography.display, fontSize: 18, lineHeight: 31, fontWeight: '400', color: theme.colors.text },
+  sign: { ...Typography.body, color: theme.colors.textSecondary, marginTop: 34 },
+  close: { marginTop: 40 },
+}));

@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Linking, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
 import { useAppDispatch, useAppSelector } from '../../hooks/useAppStore';
 import { errorMessage } from '../../services/api';
 import { haptic } from '../../services/haptics';
-import { acceptInvite, closeInvite, inviteToken, openInvite, waitingInvite, wasAnswered } from '../../services/invites';
+import { acceptInvite, closeInvite } from '../../services/invites';
 import { PREVIEW_USER_ID } from '../../services/session';
 import { toast } from '../../services/toast';
 import { createStyles } from '../../theme/createStyles';
@@ -12,7 +12,7 @@ import { Avatar } from '../ui/Avatar';
 import { GradientButton } from '../ui/GradientButton';
 import { Sheet } from '../ui/Sheet';
 
-/** Catches invitation links, and asks once there is an account to connect. Opening a link never pairs anyone by itself. */
+/** Asks about an opened invitation once there is an account to connect. Opening a link never pairs anyone by itself. */
 export const InviteLinkHost: React.FC = () => {
   const styles = useStyles();
   const dispatch = useAppDispatch();
@@ -24,33 +24,6 @@ export const InviteLinkHost: React.FC = () => {
   const signedIn = Boolean(user) && user?.id !== PREVIEW_USER_ID;
   const paired = signedIn && Boolean(coupleId);
   const own = Boolean(invite) && invite?.inviterId === user?.id;
-
-  const look = useCallback(
-    async (token: string, tapped: boolean) => {
-      try {
-        await openInvite(dispatch, token);
-      } catch (error: any) {
-        // Offline keeps it for the next start. An answer means the link is over.
-        if (error?.response) closeInvite(dispatch, token, true);
-        if (tapped) toast(errorMessage(error, 'Could not open the invitation'), 'error');
-      }
-    },
-    [dispatch],
-  );
-
-  useEffect(() => {
-    const listener = Linking.addEventListener('url', ({ url }) => {
-      const token = inviteToken(url);
-      if (token) look(token, true);
-    });
-    (async () => {
-      const first = inviteToken((await Linking.getInitialURL().catch(() => null)) ?? '');
-      if (first && !(await wasAnswered(first))) return look(first, true);
-      const waiting = await waitingInvite();
-      if (waiting) look(waiting, false);
-    })();
-    return () => listener.remove();
-  }, [look]);
 
   useEffect(() => {
     if (!invite || !signedIn) return;

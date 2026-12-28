@@ -83,8 +83,6 @@ export async function login(email: string, password: string) {
 
   const tokens = signTokens(user);
   user.refreshTokenHash = await bcrypt.hash(tokens.refreshToken, 10);
-  user.isOnline = true;
-  user.lastSeen = new Date();
   await user.save();
 
   return {
@@ -127,8 +125,6 @@ export async function googleSignIn(input: {
 
   const tokens = signTokens(user);
   user.refreshTokenHash = await bcrypt.hash(tokens.refreshToken, 10);
-  user.isOnline = true;
-  user.lastSeen = new Date();
   await user.save();
 
   return {

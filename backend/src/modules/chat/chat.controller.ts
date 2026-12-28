@@ -1,4 +1,5 @@
 import { NextFunction, Response } from 'express';
+import { coupleRoom, getIo } from '../../realtime/io';
 import { AuthenticatedRequest } from '../../types/express';
 import { AppError } from '../../utils/appError';
 import { MessageModel } from './message.model';
@@ -33,6 +34,7 @@ export async function sendMessage(req: AuthenticatedRequest, res: Response, next
       durationSec: req.body.durationSec,
       replyTo: req.body.replyTo,
     });
+    getIo()?.to(coupleRoom(req.user!.coupleId!)).emit('chat:new', { ...message.toObject(), clientId: req.body.clientId });
     res.status(201).json({ success: true, data: message });
   } catch (error) {
     next(error);

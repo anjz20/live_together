@@ -61,8 +61,7 @@ export async function logout(req: AuthenticatedRequest, res: Response, next: Nex
   try {
     if (req.user?.userId) {
       await UserModel.findByIdAndUpdate(req.user.userId, {
-        refreshTokenHash: undefined,
-        isOnline: false,
+        $unset: { refreshTokenHash: 1 },
         lastSeen: new Date(),
       });
     }

@@ -6,6 +6,8 @@ export interface IGameMove extends Document {
   playerId: mongoose.Types.ObjectId;
   moveType: string;
   payload: Record<string, unknown>;
+  moveId?: string;
+  version?: number;
   createdAt: Date;
 }
 
@@ -16,6 +18,8 @@ const gameMoveSchema = new Schema<IGameMove>(
     playerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     moveType: { type: String, required: true },
     payload: { type: Schema.Types.Mixed, default: {} },
+    moveId: { type: String },
+    version: { type: Number },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

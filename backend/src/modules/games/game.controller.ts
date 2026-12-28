@@ -1,51 +1,43 @@
 import { NextFunction, Response } from 'express';
+import { announceInvite, publish } from '../../sockets/game.handlers';
 import { AuthenticatedRequest } from '../../types/express';
 import { AppError } from '../../utils/appError';
+import { GameRuleError } from './engines';
 import { GameMoveModel } from './gameMove.model';
-import { GameSessionModel, GameType } from './gameSession.model';
+import { GameSessionData, GameSessionModel } from './gameSession.model';
+import * as games from './gameSession.service';
 
-function initialGameState(gameType: GameType): Record<string, unknown> {
-  switch (gameType) {
-    case 'tic_tac_toe':
-      return { board: Array(9).fill(null), symbols: {} };
-    case 'ludo':
-      return { positions: {}, lastDice: null, turnPhase: 'roll' };
-    case 'truth_or_dare':
-      return { category: 'romantic', currentPrompt: null, history: [] };
-    case 'would_you_rather':
-      return { questionIndex: 0, answers: {}, revealed: false };
-    case 'couple_quiz':
-    case 'who_knows_whom':
-      return { questionIndex: 0, answers: {}, revealed: false };
-    default:
-      return {};
-  }
-}
+const toHttpError = (error: unknown) =>
+  error instanceof GameRuleError ? new AppError(error.message, error.code === 'NOT_FOUND' ? 404 : 400, error.code) : error;
 
 export async function createOrResumeGame(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
   try {
-    const gameType = req.body.gameType as GameType;
-    const session = await GameSessionModel.create({
-      coupleId: req.user!.coupleId,
-      gameType,
-      status: 'active',
-      currentTurnUserId: req.user!.userId,
-      state: initialGameState(gameType),
-      scores: { [req.user!.userId]: 0 },
-    });
-    res.status(201).json({ success: true, data: session });
+    const { userId, coupleId } = req.user!;
+    const { session, outcome } = await games.inviteOrResume(coupleId!, userId, req.body.gameType);
+    if (outcome === 'invited') announceInvite(session, userId);
+    if (outcome === 'accepted') publish(session, 'game:invite-accepted');
+    res.status(outcome === 'invited' ? 201 : 200).json({ success: true, data: games.sessionView(session, userId) });
   } catch (error) {
-    next(error);
+    next(toHttpError(error));
   }
 }
 
 export async function getGameHistory(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
   try {
-    const sessions = await GameSessionModel.find({ coupleId: req.user!.coupleId })
-      .sort({ updatedAt: -1 })
+    const sessions = await GameSessionModel.find({ coupleId: req.user!.coupleId, status: 'completed' })
+      .sort({ completedAt: -1 })
       .limit(20)
-      .lean();
-    res.json({ success: true, data: sessions });
+      .lean<GameSessionData[]>();
+    res.json({
+      success: true,
+      data: sessions.map((session) => ({
+        ...games.sessionSummary(session),
+        winnerUserId: session.winnerUserId,
+        isDraw: session.isDraw,
+        cooperative: session.cooperative,
+        completedAt: session.completedAt,
+      })),
+    });
   } catch (error) {
     next(error);
   }
@@ -53,14 +45,14 @@ export async function getGameHistory(req: AuthenticatedRequest, res: Response, n
 
 export async function getGameSession(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
   try {
-    const session = await GameSessionModel.findOne({
-      _id: req.params.sessionId,
-      coupleId: req.user!.coupleId,
-    });
-    if (!session) return next(new AppError('Game session not found', 404, 'GAME_NOT_FOUND'));
-    const moves = await GameMoveModel.find({ sessionId: session._id }).sort({ createdAt: 1 }).lean();
-    res.json({ success: true, data: { session, moves } });
+    const session = await games.findSession(req.user!.coupleId!, String(req.params.sessionId));
+    // The move log contains hidden picks, so it only opens up once the game is over.
+    const moves =
+      session.status === 'completed'
+        ? await GameMoveModel.find({ sessionId: session._id }).sort({ createdAt: 1 }).lean()
+        : [];
+    res.json({ success: true, data: { session: games.sessionView(session, req.user!.userId), moves } });
   } catch (error) {
-    next(error);
+    next(toHttpError(error));
   }
 }

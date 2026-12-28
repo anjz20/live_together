@@ -1,5 +1,7 @@
-import mongoose from 'mongoose';
+import { getIo, userRoom } from '../../realtime/io';
+import { syncCoupleMembership } from '../../sockets';
 import { AppError } from '../../utils/appError';
+import { runAtomically } from '../../utils/transaction';
 import { UserModel } from '../users/user.model';
 import { CoupleModel } from './couple.model';
 import { PairingRequestModel } from './pairingRequest.model';
@@ -35,7 +37,9 @@ export async function sendPairingRequest(senderId: string, inviteCode: string, r
     relationshipStartDate: relationshipStartDate ? new Date(relationshipStartDate) : new Date(),
   });
 
-  return request.populate('senderId receiverId', 'displayName username avatarUrl inviteCode');
+  const populated = await request.populate('senderId receiverId', 'displayName username avatarUrl inviteCode');
+  getIo()?.to(userRoom(String(receiver._id))).emit('pairing:request', populated);
+  return populated;
 }
 
 export async function getPendingRequests(userId: string) {
@@ -59,27 +63,24 @@ export async function respondToPairingRequest(userId: string, requestId: string,
   if (action === 'reject') {
     request.status = 'rejected';
     await request.save();
+    getIo()?.to(userRoom(String(request.senderId))).emit('pairing:rejected', { requestId });
     return { status: 'rejected', request };
   }
 
-  const [sender, receiver] = await Promise.all([
-    UserModel.findById(request.senderId),
-    UserModel.findById(request.receiverId),
-  ]);
+  const couple = await runAtomically(async (session, undo) => {
+    const claimed = await PairingRequestModel.findOneAndUpdate(
+      { _id: request._id, status: 'pending' },
+      { status: 'accepted' },
+      { session },
+    );
+    if (!claimed) throw new AppError('Pairing request not found or already processed', 404, 'REQUEST_NOT_FOUND');
+    undo(() => PairingRequestModel.updateOne({ _id: request._id }, { status: 'pending' }));
 
-  if (!sender || !receiver) throw new AppError('User not found', 404, 'USER_NOT_FOUND');
-  if (sender.coupleId || receiver.coupleId) {
-    throw new AppError('One of the users is already in an active couple', 409, 'ALREADY_PAIRED');
-  }
-
-  const session = await mongoose.startSession();
-  session.startTransaction();
-  try {
     const startDate = request.relationshipStartDate || new Date();
-    const [couple] = await CoupleModel.create(
+    const [created] = await CoupleModel.create(
       [
         {
-          members: [sender._id, receiver._id],
+          members: [request.senderId, request.receiverId],
           status: 'active',
           relationshipStartDate: startDate,
           anniversaryDate: startDate,
@@ -87,30 +88,28 @@ export async function respondToPairingRequest(userId: string, requestId: string,
       ],
       { session },
     );
+    undo(() => CoupleModel.deleteOne({ _id: created._id }));
 
-    sender.coupleId = couple._id as mongoose.Types.ObjectId;
-    receiver.coupleId = couple._id as mongoose.Types.ObjectId;
-    request.status = 'accepted';
+    // Each user is claimed only while still single, so two acceptances can never share a partner.
+    for (const userId of [request.senderId, request.receiverId]) {
+      const result = await UserModel.updateOne({ _id: userId, coupleId: null }, { coupleId: created._id }, { session });
+      if (result.modifiedCount !== 1) {
+        throw new AppError('One of the users is already in an active couple', 409, 'ALREADY_PAIRED');
+      }
+      undo(() => UserModel.updateOne({ _id: userId, coupleId: created._id }, { $unset: { coupleId: 1 } }));
+    }
 
-    await Promise.all([sender.save({ session }), receiver.save({ session }), request.save({ session })]);
+    const members = [request.senderId, request.receiverId];
     await PairingRequestModel.updateMany(
-      {
-        _id: { $ne: request._id },
-        status: 'pending',
-        $or: [{ senderId: sender._id }, { receiverId: sender._id }, { senderId: receiver._id }, { receiverId: receiver._id }],
-      },
+      { _id: { $ne: request._id }, status: 'pending', $or: [{ senderId: { $in: members } }, { receiverId: { $in: members } }] },
       { status: 'cancelled' },
       { session },
     );
+    return created;
+  });
 
-    await session.commitTransaction();
-    return { status: 'accepted', couple };
-  } catch (error) {
-    await session.abortTransaction();
-    throw error;
-  } finally {
-    session.endSession();
-  }
+  syncCoupleMembership(couple.members.map(String), String(couple._id));
+  return { status: 'accepted', couple };
 }
 
 export async function getActiveCouple(userId: string) {
@@ -147,5 +146,6 @@ export async function unpairCouple(coupleId: string) {
   couple.unpairedAt = new Date();
   await couple.save();
   await UserModel.updateMany({ _id: { $in: couple.members } }, { $unset: { coupleId: 1 } });
+  syncCoupleMembership(couple.members.map(String), null);
   return { message: 'Unpaired successfully' };
 }

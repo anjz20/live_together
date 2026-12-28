@@ -20,7 +20,8 @@ import playlistRoutes from './modules/playlists/playlist.routes';
 import relationshipRoutes from './modules/relationship/relationship.routes';
 import userRoutes from './modules/users/user.routes';
 import watchRoomRoutes from './modules/watch-rooms/watchRoom.routes';
-import { initializeSocketServer } from './sockets';
+import { GameSessionModel } from './modules/games/gameSession.model';
+import { initializeSocketServer, resetRealtimeState } from './sockets';
 import { logger } from './utils/logger';
 
 const app = express();
@@ -56,6 +57,9 @@ initializeSocketServer(server);
 
 async function bootstrap(): Promise<void> {
   await connectDatabase();
+  // The unique index is what stops two phones from opening the same game twice.
+  await GameSessionModel.init();
+  await resetRealtimeState();
   server.listen(env.port, () => {
     logger.info(`Together backend running on port ${env.port}`);
   });

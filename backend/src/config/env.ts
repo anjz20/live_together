@@ -10,6 +10,10 @@ export const env = {
   jwtRefreshSecret: process.env.JWT_REFRESH_SECRET || 'together_dev_refresh_secret_key_change_me',
   jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m',
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d',
+  /** The address people reach this server at from outside, such as https://together.example. Used in invitation links. */
+  publicUrl: (process.env.PUBLIC_URL || '').replace(/\/+$/, ''),
+  /** Where someone without the app can get it. Shown on the invitation page. */
+  appDownloadUrl: process.env.APP_DOWNLOAD_URL || '',
   corsOrigin: process.env.CORS_ORIGIN || '*',
   aws: {
     accessKeyId: process.env.AWS_ACCESS_KEY_ID || '',

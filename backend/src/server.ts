@@ -12,6 +12,7 @@ import authRoutes from './modules/auth/auth.routes';
 import callRoutes from './modules/calls/call.routes';
 import chatRoutes from './modules/chat/chat.routes';
 import coupleRoutes from './modules/couples/couple.routes';
+import { invitePage } from './modules/couples/coupleInvite.page';
 import gameRoutes from './modules/games/game.routes';
 import memoryRoutes from './modules/memories/memory.routes';
 import musicRoutes from './modules/music/music.routes';
@@ -37,6 +38,8 @@ app.use('/api', apiLimiter);
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'together-backend', timestamp: new Date().toISOString() });
 });
+
+app.get('/invite/:token', apiLimiter, invitePage);
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);

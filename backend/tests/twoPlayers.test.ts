@@ -113,6 +113,43 @@ test('two phones, one little world', { skip }, async (t) => {
     intruder.socket.disconnect();
   });
 
+  await t.test('an invitation link connects two people once, and only two', async () => {
+    const [ana, ben, late] = [new Phone(), new Phone(), new Phone()];
+    await Promise.all([ana.signup('Ana<b>'), ben.signup('ben'), late.signup('late')]);
+    await Promise.all([ana.connect(), ben.connect()]);
+    const { data: invite } = await ana.request('POST', '/couples/invites');
+    assert.match(invite.url, new RegExp(`^http://[^/]+/invite/${invite.token}$`));
+    assert.equal((await ana.request('POST', '/couples/invites')).data.token, invite.token, 'sharing again keeps the first link alive');
+
+    // The page a browser shows, and what link previews fetch, does not use the invitation up.
+    const page = await fetch(`${base}/invite/${invite.token}`);
+    const html = await page.text();
+    assert.equal(page.status, 200);
+    assert.ok(html.includes(`together://invite/${invite.token}`) && html.includes(ana.inviteCode));
+    assert.ok(html.includes('Ana&lt;b&gt;') && !html.includes('Ana<b>'), 'names are shown as text');
+    const seen = await new Phone().request('GET', `/couples/invites/${invite.token}`);
+    assert.equal(seen.data.inviterName, 'Ana<b>');
+
+    assert.equal((await ana.request('POST', `/couples/invites/${invite.token}/accept`)).code, 'SELF_PAIRING_NOT_ALLOWED');
+    const answers = await Promise.all([ben, late].map((phone) => phone.request('POST', `/couples/invites/${invite.token}/accept`)));
+    assert.equal(answers.filter((answer) => answer.success).length, 1, 'two people tapping at once cannot both get in');
+    const [winner, loser] = answers[0].success ? [ben, late] : [late, ben];
+    await ana.until('couple:paired');
+    assert.equal((await winner.request('POST', `/couples/invites/${invite.token}/accept`)).success, true, 'a second tap is harmless');
+    assert.equal((await loser.request('GET', '/couples/me')).status, 404);
+    assert.equal((await winner.request('GET', '/couples/me')).data.relationshipStartDate, undefined, 'no invented start date');
+    assert.equal((await fetch(`${base}/invite/${invite.token}`)).status, 404);
+    assert.equal((await ana.request('POST', '/couples/invites')).code, 'ALREADY_PAIRED');
+
+    // Turned off by its owner.
+    const { data: other } = await loser.request('POST', '/couples/invites');
+    await loser.request('DELETE', '/couples/invites');
+    assert.equal((await fetch(`${base}/invite/${other.token}`)).status, 404);
+    assert.equal((await loser.request('GET', '/couples/invites')).data, null);
+    ana.socket.disconnect();
+    ben.socket.disconnect();
+  });
+
   await t.test('pairing reaches both phones live, without reconnecting', async () => {
     await Promise.all([maya.signup('maya'), liam.signup('liam'), stranger.signup('stranger')]);
     await Promise.all([maya.connect(), liam.connect(), stranger.connect()]);

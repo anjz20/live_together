@@ -3,8 +3,8 @@ import mongoose, { Document, Schema } from 'mongoose';
 export interface ICouple extends Document {
   members: mongoose.Types.ObjectId[];
   status: 'active' | 'unpaired';
-  relationshipStartDate: Date;
-  anniversaryDate: Date;
+  relationshipStartDate?: Date;
+  anniversaryDate?: Date;
   nickname?: string;
   unpairedAt?: Date;
   createdAt: Date;
@@ -22,8 +22,8 @@ const coupleSchema = new Schema<ICouple>(
       index: true,
     },
     status: { type: String, enum: ['active', 'unpaired'], default: 'active', index: true },
-    relationshipStartDate: { type: Date, default: Date.now },
-    anniversaryDate: { type: Date, default: Date.now },
+    relationshipStartDate: { type: Date },
+    anniversaryDate: { type: Date },
     nickname: { type: String, trim: true, maxlength: 60 },
     unpairedAt: { type: Date },
   },

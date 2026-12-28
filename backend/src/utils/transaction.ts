@@ -6,7 +6,7 @@ let unsupported = false;
 const isUnsupported = (error: unknown) =>
   (error as { code?: number })?.code === 20 && /transaction numbers/i.test((error as Error).message);
 
-type Work<T> = (session: ClientSession | undefined, undo: (step: () => Promise<unknown>) => void) => Promise<T>;
+export type Work<T> = (session: ClientSession | undefined, undo: (step: () => Promise<unknown>) => void) => Promise<T>;
 
 /**
  * Runs `work` in a transaction where the database allows it. Otherwise it runs without one, so `work`

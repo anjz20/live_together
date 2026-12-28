@@ -1,33 +1,47 @@
-import { ArrowLeft } from 'lucide-react-native';
+import { ArrowLeft, HelpCircle } from 'lucide-react-native';
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Shadows, Typography } from '../../theme/tokens';
+import { Text, View } from 'react-native';
+import { createStyles } from '../../theme/createStyles';
+import { useTheme } from '../../theme/ThemeProvider';
+import { Typography } from '../../theme/tokens';
+import { IconButton } from '../ui/IconButton';
+import { ConnectionStatus } from './ConnectionStatus';
 
 interface Props {
   title: string;
   subtitle?: string;
   onBack: () => void;
-  rightElement?: React.ReactNode;
+  onHelp: () => void;
 }
 
-export const GameHeader: React.FC<Props> = ({ title, subtitle, onBack, rightElement }) => (
-  <View style={styles.header}>
-    <TouchableOpacity style={[styles.backBtn, Shadows.card]} onPress={onBack}>
-      <ArrowLeft size={18} color="#38263D" />
-    </TouchableOpacity>
-    <View style={styles.center}>
-      <Text style={styles.title}>{title}</Text>
-      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+export const GameHeader: React.FC<Props> = ({ title, subtitle, onBack, onHelp }) => {
+  const { theme } = useTheme();
+  const styles = useStyles();
+  return (
+    <View style={styles.row}>
+      <IconButton label="Leave" onPress={onBack}>
+        <ArrowLeft size={19} color={theme.colors.text} />
+      </IconButton>
+      <View style={styles.center}>
+        <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit accessibilityRole="header">
+          {title}
+        </Text>
+        <View style={styles.meta}>
+          <ConnectionStatus />
+          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        </View>
+      </View>
+      <IconButton label="How to play" onPress={onHelp}>
+        <HelpCircle size={19} color={theme.colors.text} />
+      </IconButton>
     </View>
-    <View style={styles.right}>{rightElement || <View style={{ width: 38 }} />}</View>
-  </View>
-);
+  );
+};
 
-const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 },
-  backBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  center: { alignItems: 'center', flex: 1 },
-  title: { ...Typography.h3, fontSize: 17, fontWeight: '800', color: '#38263D' },
-  subtitle: { ...Typography.caption, fontSize: 12, color: '#7A6C82' },
-  right: { minWidth: 72, alignItems: 'flex-end' },
-});
+const useStyles = createStyles((theme) => ({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  center: { flex: 1, alignItems: 'center' },
+  title: { ...Typography.h2, color: theme.colors.text },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  subtitle: { ...Typography.caption, color: theme.colors.textSecondary },
+}));

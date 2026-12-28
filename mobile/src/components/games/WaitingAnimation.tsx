@@ -1,37 +1,25 @@
-import { Heart } from 'lucide-react-native';
-import React, { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import React, { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useCouple } from '../../hooks/useCouple';
+import { HeartThread } from '../live/HeartThread';
+import { PlayerAvatar } from './PlayerAvatar';
 
-interface Props {
-  message?: string;
-}
-
-export const WaitingAnimation: React.FC<Props> = ({ message = 'Waiting for partner...' }) => {
-  const scale = useSharedValue(1);
-
-  useEffect(() => {
-    scale.value = withRepeat(
-      withSequence(withTiming(1.18, { duration: 700 }), withTiming(1, { duration: 700 })),
-      -1,
-      true,
-    );
-  }, [scale]);
-
-  const anim = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-
+/** The two of you with the thread still reaching across. */
+export const WaitingAnimation: React.FC<{ searching: boolean }> = ({ searching }) => {
+  const { me, partner } = useCouple();
+  const [width, setWidth] = useState(0);
   return (
-    <View style={styles.wrap}>
-      <Animated.View style={[styles.badge, anim]}>
-        <Heart size={22} color="#E879A9" fill="#E879A9" />
-      </Animated.View>
-      <Text style={styles.text}>{message}</Text>
+    <View style={styles.row}>
+      <PlayerAvatar name={me.name} uri={me.avatarUrl} size={52} tone="violet" />
+      <View style={styles.thread} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+        {width > 0 && <HeartThread width={width} state={searching ? 'searching' : 'loose'} />}
+      </View>
+      <PlayerAvatar name={partner.name} uri={partner.avatarUrl} size={52} connection={partner.connection} active={searching} />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  wrap: { alignItems: 'center', justifyContent: 'center', padding: 16, gap: 10 },
-  badge: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#FBCFE8', alignItems: 'center', justifyContent: 'center' },
-  text: { fontSize: 13, fontWeight: '600', color: '#7A6C82' },
+  row: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', paddingHorizontal: 12 },
+  thread: { flex: 1 },
 });

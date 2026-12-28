@@ -1,29 +1,27 @@
-import { Sparkles } from 'lucide-react-native';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Radii } from '../../theme/tokens';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { useTheme } from '../../theme/ThemeProvider';
+import { Typography } from '../../theme/tokens';
+import { BeatingHeart } from '../ui/Hearts';
 
-interface Props {
-  label: string;
-}
-
-export const TurnIndicator: React.FC<Props> = ({ label }) => (
-  <View style={styles.pill}>
-    <Sparkles size={14} color="#9333EA" />
-    <Text style={styles.text}>{label}</Text>
-  </View>
-);
+/** One line that always says what happens next. */
+export const TurnIndicator: React.FC<{ label: string; mine?: boolean }> = ({ label, mine = false }) => {
+  const { theme } = useTheme();
+  return (
+    <View style={styles.wrap} accessibilityLiveRegion="polite">
+      <Animated.View key={label} entering={FadeInDown.duration(200)} style={styles.row}>
+        {mine && <BeatingHeart size={15} color={theme.colors.primary} />}
+        <Text style={[styles.text, { color: mine ? theme.colors.text : theme.colors.textSecondary }]} numberOfLines={2}>
+          {label}
+        </Text>
+      </Animated.View>
+    </View>
+  );
+};
 
 const styles = StyleSheet.create({
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'center',
-    gap: 6,
-    backgroundColor: '#F3E8FF',
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: Radii.pill,
-  },
-  text: { color: '#9333EA', fontWeight: '700', fontSize: 13 },
+  wrap: { minHeight: 26, justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  text: { ...Typography.h3, textAlign: 'center', flexShrink: 1 },
 });

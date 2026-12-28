@@ -1,22 +1,24 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Radii } from '../../theme/tokens';
+import { useAppSelector } from '../../hooks/useAppStore';
+import { useTheme } from '../../theme/ThemeProvider';
+import { Typography } from '../../theme/tokens';
 
-interface Props {
-  connected: boolean;
-}
-
-export const ConnectionStatus: React.FC<Props> = ({ connected }) => (
-  <View style={[styles.pill, { backgroundColor: connected ? '#ECFDF5' : '#F3E8FF' }]}>
-    <View style={[styles.dot, { backgroundColor: connected ? '#22C55E' : '#C084FC' }]} />
-    <Text style={[styles.text, { color: connected ? '#15803D' : '#9333EA' }]} numberOfLines={1}>
-      {connected ? 'Live' : 'Syncing'}
-    </Text>
-  </View>
-);
+/** The socket's own state, never an assumption. */
+export const ConnectionStatus: React.FC = () => {
+  const { theme } = useTheme();
+  const connection = useAppSelector((s) => s.live.connection);
+  const live = connection === 'connected';
+  return (
+    <View style={styles.row}>
+      <View style={[styles.dot, { backgroundColor: live ? theme.colors.success : theme.colors.warning }]} />
+      <Text style={[styles.text, { color: theme.colors.textSecondary }]}>{live ? 'Live' : connection === 'idle' ? 'Preview' : 'Reconnecting'}</Text>
+    </View>
+  );
+};
 
 const styles = StyleSheet.create({
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: Radii.pill },
-  dot: { width: 7, height: 7, borderRadius: 3.5 },
-  text: { fontSize: 11, fontWeight: '700' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  text: { ...Typography.caption },
 });

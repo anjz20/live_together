@@ -1,158 +1,162 @@
-import React, { useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useSelector } from 'react-redux';
-import { ConnectionStatus } from '../../components/games/ConnectionStatus';
-import { GameButton } from '../../components/games/GameButton';
-import { GameExitModal } from '../../components/games/GameExitModal';
-import { GameHeader } from '../../components/games/GameHeader';
-import { GameResultModal } from '../../components/games/GameResultModal';
-import { PlayerCard } from '../../components/games/PlayerCard';
-import { TurnIndicator } from '../../components/games/TurnIndicator';
-import { WaitingAnimation } from '../../components/games/WaitingAnimation';
-import { getSocket } from '../../services/socket';
-import { RootState } from '../../store';
-import { Radii, Shadows, Spacing } from '../../theme/tokens';
+import React, { useEffect } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { GameShell } from '../../components/games/GameShell';
+import { useGameSession } from '../../hooks/useGameSession';
+import { useLayout } from '../../hooks/useLayout';
+import { haptic } from '../../services/haptics';
+import { createStyles } from '../../theme/createStyles';
+import { useTheme } from '../../theme/ThemeProvider';
+import { Radii, Shadows } from '../../theme/tokens';
 
-export const TicTacToeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const user = useSelector((s: RootState) => s.auth.user);
-  const partner = useSelector((s: RootState) => s.couple.partner);
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [board, setBoard] = useState<(string | null)[]>(Array(9).fill(null));
-  const [turn, setTurn] = useState<'X' | 'O'>('X');
-  const [winner, setWinner] = useState<string | null>(null);
-  const [isDraw, setIsDraw] = useState(false);
-  const [waiting, setWaiting] = useState(false);
-  const [exitVisible, setExitVisible] = useState(false);
-  const [connected, setConnected] = useState(Boolean(getSocket()?.connected));
+type Symbol = 'X' | 'O';
+interface State {
+  board: (Symbol | null)[];
+  symbols: Record<string, Symbol>;
+  turnUserId: string;
+  winner: string | null;
+  winningLine: number[] | null;
+  isDraw: boolean;
+  lastMove: number | null;
+}
 
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const STROKE = 84;
+const RING = 2 * Math.PI * 27;
+const COLORS: Record<Symbol, string> = { X: '#E4588F', O: '#8B4FE0' };
+
+/** Drawn stroke by stroke, the way a hand would. */
+const Mark: React.FC<{ symbol: Symbol; size: number }> = ({ symbol, size }) => {
+  const first = useSharedValue(1);
+  const second = useSharedValue(1);
   useEffect(() => {
-    const socket = getSocket();
-    if (!socket) return;
-
-    const onConnect = () => setConnected(true);
-    const onDisconnect = () => setConnected(false);
-    const onGameState = (session: any) => {
-      if (session?.gameType !== 'tic_tac_toe') return;
-      setWaiting(false);
-      setSessionId(session._id);
-      const s = session.state || {};
-      if (Array.isArray(s.board)) setBoard(s.board);
-      if (s.turnSymbol) setTurn(s.turnSymbol);
-      setWinner(s.winner || null);
-      setIsDraw(Boolean(s.isDraw));
-    };
-    const onError = (err: { message?: string }) => {
-      if (err?.message) Alert.alert('Tic Tac Toe', err.message);
-    };
-
-    socket.on('connect', onConnect);
-    socket.on('disconnect', onDisconnect);
-    socket.on('game:state', onGameState);
-    socket.on('game:error', onError);
-    socket.emit('game:create', { gameType: 'tic_tac_toe' });
-
-    return () => {
-      socket.off('connect', onConnect);
-      socket.off('disconnect', onDisconnect);
-      socket.off('game:state', onGameState);
-      socket.off('game:error', onError);
-    };
-  }, []);
-
-  const playCell = (idx: number) => {
-    if (board[idx] || winner || isDraw || !sessionId) return;
-    getSocket()?.emit('game:ttt:move', { sessionId, index: idx });
-  };
-
-  const handleRematch = () => {
-    if (sessionId) getSocket()?.emit('game:rematch', { sessionId });
-  };
-
-  const myName = user?.displayName || 'You';
-  const partnerName = partner?.displayName || 'Partner';
+    first.value = withTiming(0, { duration: symbol === 'X' ? 170 : 360, easing: Easing.out(Easing.quad) });
+    second.value = withDelay(150, withTiming(0, { duration: 170, easing: Easing.out(Easing.quad) }));
+  }, [first, second, symbol]);
+  const strokeA = useAnimatedProps(() => ({ strokeDashoffset: STROKE * first.value }));
+  const strokeB = useAnimatedProps(() => ({ strokeDashoffset: STROKE * second.value }));
+  const ring = useAnimatedProps(() => ({ strokeDashoffset: RING * first.value }));
+  const common = { stroke: COLORS[symbol], strokeWidth: 13, strokeLinecap: 'round' as const, fill: 'none' };
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <GameHeader
-        title="Tic Tac Toe"
-        subtitle="Hearts vs. Stars"
-        onBack={() => setExitVisible(true)}
-        rightElement={<ConnectionStatus connected={connected} />}
-      />
-
-      <View style={styles.playersRow}>
-        <PlayerCard name={myName} badge="Player X" isActive={turn === 'X' && !winner && !isDraw} isOnline />
-        <PlayerCard
-          name={partnerName}
-          badge="Player O"
-          isActive={turn === 'O' && !winner && !isDraw}
-          isOnline={Boolean(partner?.isOnline)}
-        />
-      </View>
-
-      {waiting ? (
-        <WaitingAnimation message={`Waiting for ${partnerName} to join...`} />
+    <Svg width={size} height={size} viewBox="0 0 100 100">
+      {symbol === 'X' ? (
+        <>
+          <AnimatedPath animatedProps={strokeA} d="M24 24 L76 76" strokeDasharray={STROKE} {...common} />
+          <AnimatedPath animatedProps={strokeB} d="M76 24 L24 76" strokeDasharray={STROKE} {...common} />
+        </>
       ) : (
-        <TurnIndicator
-          label={winner ? `Winner: ${winner} 🎉` : isDraw ? "It's a Draw!" : `Current Turn: ${turn}`}
-        />
+        <AnimatedCircle animatedProps={ring} cx={50} cy={50} r={27} strokeDasharray={RING} transform="rotate(-90 50 50)" {...common} />
       )}
-
-      <View style={[styles.boardCard, Shadows.soft]}>
-        <View style={styles.grid}>
-          {board.map((cell, i) => (
-            <TouchableOpacity key={i} onPress={() => playCell(i)} style={styles.cell} activeOpacity={0.75}>
-              <Text style={[styles.cellText, { color: cell === 'X' ? '#9333EA' : '#E879A9' }]}>{cell || ''}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
-
-      <View style={styles.footer}>
-        <GameButton
-          title="Invite Partner"
-          variant="soft"
-          onPress={() => {
-            setWaiting(true);
-            getSocket()?.emit('game:invite', { gameType: 'tic_tac_toe' });
-          }}
-        />
-      </View>
-
-      <GameResultModal
-        visible={Boolean(winner || isDraw)}
-        title={winner ? `${winner} Wins!` : "It's a Draw!"}
-        subtitle={winner ? 'What a match! Ready for another round?' : 'Evenly matched! Play again?'}
-        onRematch={handleRematch}
-        onClose={() => navigation.goBack()}
-      />
-
-      <GameExitModal
-        visible={exitVisible}
-        onCancel={() => setExitVisible(false)}
-        onConfirm={() => {
-          setExitVisible(false);
-          navigation.goBack();
-        }}
-      />
-    </SafeAreaView>
+    </Svg>
   );
 };
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFF1F7', padding: Spacing.md, justifyContent: 'space-between' },
-  playersRow: { flexDirection: 'row', gap: 12 },
-  boardCard: { backgroundColor: '#FFFFFF', borderRadius: Radii.xl, padding: 18, alignSelf: 'center' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', width: 258 },
-  cell: {
-    width: 86,
-    height: 86,
-    borderWidth: 1,
-    borderColor: '#F3E8FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cellText: { fontSize: 36, fontWeight: '800' },
-  footer: { paddingBottom: 12 },
-});
+const Cell: React.FC<{ index: number; symbol: Symbol | null; size: number; winning: boolean; canPlay: boolean; onPress: () => void }> = ({
+  index, symbol, size, winning, canPlay, onPress,
+}) => {
+  const { theme } = useTheme();
+  const styles = useStyles();
+  const lift = useSharedValue(0);
+  useEffect(() => {
+    lift.value = winning ? withDelay(420, withSequence(withTiming(1, { duration: 200 }), withTiming(0.35, { duration: 260 }))) : 0;
+  }, [lift, winning]);
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: 1 + lift.value * 0.1 }] }));
+  return (
+    <Pressable
+      disabled={!canPlay}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Row ${Math.floor(index / 3) + 1}, column ${(index % 3) + 1}, ${symbol ?? 'empty'}`}
+    >
+      {({ pressed }) => (
+        <Animated.View
+          style={[
+            styles.cell,
+            { width: size, height: size },
+            symbol && { backgroundColor: symbol === 'X' ? theme.colors.roseTint : theme.colors.violetTint },
+            pressed && styles.pressed,
+            animated,
+          ]}
+        >
+          {symbol && <Mark symbol={symbol} size={size * 0.86} />}
+        </Animated.View>
+      )}
+    </Pressable>
+  );
+};
+
+const WinningLine: React.FC<{ line: number[]; size: number; color: string }> = ({ line, size, color }) => {
+  const progress = useSharedValue(1);
+  useEffect(() => {
+    progress.value = withDelay(380, withTiming(0, { duration: 420, easing: Easing.inOut(Easing.quad) }));
+  }, [progress]);
+  const cell = size / 3;
+  const at = (index: number) => ({ x: ((index % 3) + 0.5) * cell, y: (Math.floor(index / 3) + 0.5) * cell });
+  const from = at(line[0]);
+  const to = at(line[2]);
+  const length = Math.hypot(to.x - from.x, to.y - from.y) + cell;
+  const animatedProps = useAnimatedProps(() => ({ strokeDashoffset: length * progress.value }));
+  return (
+    <Svg width={size} height={size} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <AnimatedPath animatedProps={animatedProps} d={`M${from.x} ${from.y} L${to.x} ${to.y}`} stroke={color} strokeOpacity={0.55} strokeWidth={cell * 0.13} strokeLinecap="round" strokeDasharray={length} />
+    </Svg>
+  );
+};
+
+export const TicTacToeScreen: React.FC = () => {
+  const styles = useStyles();
+  const { boardSize } = useLayout();
+  const game = useGameSession<State>('tic_tac_toe');
+  const { state, me, partner, isMyMove, sending } = game;
+  const outer = Math.min(boardSize(300), 420);
+  const inner = outer - 24;
+  const gap = 8;
+  const cell = (inner - gap * 2) / 3;
+  const mySymbol = state?.symbols[me.id];
+  const winnerSymbol = state?.winner ? state.symbols[state.winner] : null;
+
+  return (
+    <GameShell
+      type="tic_tac_toe"
+      game={game}
+      tones={{ me: mySymbol === 'X' ? 'rose' : 'violet', partner: mySymbol === 'X' ? 'violet' : 'rose' }}
+      badges={{ me: `plays ${mySymbol ?? ''}`, partner: `plays ${mySymbol === 'X' ? 'O' : 'X'}` }}
+      hideScores
+      prompt={
+        state?.winner ? (state.winner === me.id ? 'Three in a row!' : `${partner.name} made three`) : state?.isDraw ? 'Nobody blinked' : isMyMove ? 'Your turn. Tap a square.' : `${partner.name} is making a move`
+      }
+    >
+      {state && (
+        <View style={[styles.board, { width: outer, height: outer }]}>
+          <View style={[styles.grid, { width: inner, height: inner, gap }]}>
+            {state.board.map((symbol, index) => (
+              <Cell
+                key={index}
+                index={index}
+                symbol={symbol}
+                size={cell}
+                winning={Boolean(state.winningLine?.includes(index))}
+                canPlay={isMyMove && !sending && !symbol}
+                onPress={() => {
+                  haptic('tap');
+                  game.play({ type: 'place', index });
+                }}
+              />
+            ))}
+            {state.winningLine && winnerSymbol && <WinningLine line={state.winningLine} size={inner} color={COLORS[winnerSymbol]} />}
+          </View>
+        </View>
+      )}
+    </GameShell>
+  );
+};
+
+const useStyles = createStyles((theme) => ({
+  board: { alignSelf: 'center', borderRadius: Radii.xl + 4, padding: 12, backgroundColor: theme.colors.card, ...Shadows.soft },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
+  cell: { borderRadius: Radii.lg, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.isDark ? '#3E2849' : '#FBF3F9' },
+  pressed: { backgroundColor: theme.colors.violetTint },
+}));

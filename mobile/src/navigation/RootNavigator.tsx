@@ -6,6 +6,7 @@ import { Camera, Gamepad2, Heart, Home, MessageCircle } from 'lucide-react-nativ
 import React, { useEffect, useMemo, useState } from 'react';
 import { FloatingTabBar } from '../components/navigation/FloatingTabBar';
 import { CallHost } from '../components/overlays/CallHost';
+import { GameInviteHost } from '../components/overlays/GameInviteHost';
 import { ToastHost } from '../components/ui/Toast';
 import { useAppDispatch, useAppSelector } from '../hooks/useAppStore';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
@@ -14,11 +15,16 @@ import { OnboardingScreen } from '../screens/auth/OnboardingScreen';
 import { SignupScreen } from '../screens/auth/SignupScreen';
 import { SplashScreen } from '../screens/auth/SplashScreen';
 import { ChatScreen } from '../screens/chat/ChatScreen';
+import { ConnectFourScreen } from '../screens/games/ConnectFourScreen';
 import { CoupleQuizScreen } from '../screens/games/CoupleQuizScreen';
+import { DrawAndGuessScreen } from '../screens/games/DrawAndGuessScreen';
 import { GamesHubScreen } from '../screens/games/GamesHubScreen';
 import { LudoScreen } from '../screens/games/LudoScreen';
+import { MemoryMatchScreen } from '../screens/games/MemoryMatchScreen';
+import { RockPaperScissorsScreen } from '../screens/games/RockPaperScissorsScreen';
 import { TicTacToeScreen } from '../screens/games/TicTacToeScreen';
 import { TruthOrDareScreen } from '../screens/games/TruthOrDareScreen';
+import { WhoKnowsWhomScreen } from '../screens/games/WhoKnowsWhomScreen';
 import { WouldYouRatherScreen } from '../screens/games/WouldYouRatherScreen';
 import { HomeScreen } from '../screens/home/HomeScreen';
 import { MemoriesScreen } from '../screens/memories/MemoriesScreen';
@@ -148,9 +154,15 @@ export const RootNavigator: React.FC = () => {
             <Stack.Screen name="CoupleQuiz" component={CoupleQuizScreen} />
             <Stack.Screen name="WouldYouRather" component={WouldYouRatherScreen} />
             <Stack.Screen name="Ludo" component={LudoScreen} />
+            <Stack.Screen name="ConnectFour" component={ConnectFourScreen} />
+            <Stack.Screen name="MemoryMatch" component={MemoryMatchScreen} />
+            <Stack.Screen name="WhoKnowsWhom" component={WhoKnowsWhomScreen} />
+            <Stack.Screen name="RockPaperScissors" component={RockPaperScissorsScreen} />
+            <Stack.Screen name="DrawAndGuess" component={DrawAndGuessScreen} />
           </>
         )}
       </Stack.Navigator>
+      <GameInviteHost />
       <CallHost />
       <ToastHost />
     </NavigationContainer>

@@ -1,87 +1,77 @@
-import React, { useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useSelector } from 'react-redux';
-import { ConnectionStatus } from '../../components/games/ConnectionStatus';
-import { GameExitModal } from '../../components/games/GameExitModal';
-import { GameHeader } from '../../components/games/GameHeader';
+import React from 'react';
+import { Text, View } from 'react-native';
+import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
+import { ChoiceFooter, ChoiceGameState, MatchHearts, Pickers } from '../../components/games/boards/ChoiceParts';
 import { GameProgress } from '../../components/games/GameProgress';
-import { GameResultModal } from '../../components/games/GameResultModal';
-import { PlayerCard } from '../../components/games/PlayerCard';
-import { getSocket } from '../../services/socket';
-import { RootState } from '../../store';
-import { Radii, Shadows, Spacing } from '../../theme/tokens';
+import { GameShell } from '../../components/games/GameShell';
+import { PressableScale } from '../../components/ui/PressableScale';
+import { useGameSession } from '../../hooks/useGameSession';
+import { createStyles } from '../../theme/createStyles';
+import { Radii, Shadows, Typography } from '../../theme/tokens';
 
-const QUESTIONS = [
-  { q: 'What is our ideal weekend together?', options: ['Cozy movie marathon', 'Spontaneous road trip', 'Cooking dinner together'] },
-  { q: 'Which song feels most like us?', options: ['Midnight Lavender', 'Yellow', 'Lover'] },
-  { q: 'Our favorite date-night food?', options: ['Homemade ramen', 'Wood-fired pizza', 'Sushi & matcha'] },
-];
-
-export const CoupleQuizScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const user = useSelector((s: RootState) => s.auth.user);
-  const partner = useSelector((s: RootState) => s.couple.partner);
-  const [idx, setIdx] = useState(0);
-  const [score, setScore] = useState(0);
-  const [done, setDone] = useState(false);
-  const [exitVisible, setExitVisible] = useState(false);
-
-  const pick = () => {
-    setScore((s) => s + 1);
-    if (idx + 1 < QUESTIONS.length) setIdx(idx + 1);
-    else setDone(true);
-  };
+export const CoupleQuizScreen: React.FC = () => {
+  const styles = useStyles();
+  const game = useGameSession<ChoiceGameState>('couple_quiz');
+  const { state, partner, isMyMove, sending } = game;
+  const revealed = state?.phase === 'revealed';
+  const matches = state?.history.filter((round) => round.matched).length ?? 0;
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <GameHeader
-        title="Couple Quiz"
-        subtitle={`Question ${idx + 1} of ${QUESTIONS.length}`}
-        onBack={() => setExitVisible(true)}
-        rightElement={<ConnectionStatus connected={Boolean(getSocket()?.connected)} />}
-      />
-
-      <GameProgress progress={(idx + 1) / QUESTIONS.length} />
-
-      <View style={styles.players}>
-        <PlayerCard name={user?.displayName || 'You'} badge={`Score: ${score}`} isActive />
-        <PlayerCard name={partner?.displayName || 'Partner'} badge="Synced" isOnline={Boolean(partner?.isOnline)} />
-      </View>
-
-      <View style={[styles.card, Shadows.soft]}>
-        <Text style={styles.question}>{QUESTIONS[idx].q}</Text>
-        <View style={styles.options}>
-          {QUESTIONS[idx].options.map((opt) => (
-            <TouchableOpacity key={opt} style={styles.optBtn} onPress={pick}>
-              <Text style={styles.optText}>{opt}</Text>
-            </TouchableOpacity>
-          ))}
+    <GameShell
+      type="couple_quiz"
+      game={game}
+      hideScores
+      subtitle={state ? `${matches} in sync` : undefined}
+      prompt={
+        revealed ? (state?.matched ? 'You two are in sync' : 'Not this time') : state?.myAnswer != null ? `Waiting for ${partner.name}` : `Pick what you both would say`
+      }
+      summary={`You gave the same answer ${matches} out of ${state?.totalRounds ?? 8} times.`}
+      footer={<ChoiceFooter game={game} verdict={state?.matched ? 'Great minds, one heart.' : state?.partnerAnswer == null || state.myAnswer == null ? 'Someone ran out of time.' : 'Worth talking about tonight.'} />}
+    >
+      {state && (
+        <View style={styles.stage}>
+          <GameProgress round={state.round + (revealed ? 1 : 0)} total={state.totalRounds} />
+          <Animated.View key={`q${state.round}`} entering={FadeInDown.duration(280)} style={styles.bubble}>
+            <Text style={styles.question}>{state.question.text}</Text>
+            <View style={styles.tail} />
+          </Animated.View>
+          <View key={`o${state.round}`} style={styles.options}>
+            {state.question.options.map((text, index) => {
+              const chosen = state.myAnswer === index;
+              const both = Boolean(revealed && state.matched && chosen);
+              return (
+                <Animated.View key={text} entering={FadeInUp.delay(70 * index).duration(240)}>
+                  <PressableScale
+                    scaleTo={0.98}
+                    disabled={!isMyMove || sending}
+                    accessibilityLabel={text}
+                    accessibilityState={{ selected: chosen, disabled: !isMyMove }}
+                    onPress={() => game.play({ type: 'answer', round: state.round, option: index })}
+                    style={[styles.option, chosen && styles.chosen, both && styles.both, revealed && !chosen && state.partnerAnswer !== index && styles.faded]}
+                  >
+                    <Text style={styles.optionText}>{text}</Text>
+                    <Pickers game={game} option={index} />
+                  </PressableScale>
+                </Animated.View>
+              );
+            })}
+          </View>
+          <MatchHearts show={Boolean(revealed && state.matched)} />
         </View>
-      </View>
-
-      <GameResultModal
-        visible={done}
-        title="Quiz Complete! 🎉"
-        subtitle={`You scored ${score} / ${QUESTIONS.length} together!`}
-        onRematch={() => {
-          setIdx(0);
-          setScore(0);
-          setDone(false);
-        }}
-        onClose={() => navigation.goBack()}
-      />
-
-      <GameExitModal visible={exitVisible} onCancel={() => setExitVisible(false)} onConfirm={() => navigation.goBack()} />
-    </SafeAreaView>
+      )}
+    </GameShell>
   );
 };
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFF1F7', padding: Spacing.md, gap: 16 },
-  players: { flexDirection: 'row', gap: 12 },
-  card: { backgroundColor: '#FFFFFF', borderRadius: Radii.xl, padding: 22, gap: 18 },
-  question: { fontSize: 19, fontWeight: '700', color: '#38263D', textAlign: 'center' },
+const useStyles = createStyles((theme) => ({
+  stage: { flex: 1, gap: 20, justifyContent: 'center' },
+  bubble: { borderRadius: Radii.xl, paddingHorizontal: 22, paddingVertical: 26, marginBottom: 6, backgroundColor: theme.isDark ? '#2D5674' : '#D3ECFB' },
+  tail: { position: 'absolute', bottom: -9, left: 38, width: 22, height: 22, borderRadius: 5, transform: [{ rotate: '45deg' }], backgroundColor: theme.isDark ? '#2D5674' : '#D3ECFB' },
+  question: { ...Typography.display, fontSize: 25, lineHeight: 33, color: theme.colors.text },
   options: { gap: 10 },
-  optBtn: { backgroundColor: '#FAF5FF', borderWidth: 1, borderColor: '#E9D5FF', borderRadius: Radii.lg, padding: 15, alignItems: 'center' },
-  optText: { fontSize: 15, fontWeight: '600', color: '#38263D' },
-});
+  option: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 60, borderRadius: Radii.lg, paddingHorizontal: 18, paddingVertical: 10, borderWidth: 2, borderColor: 'transparent', backgroundColor: theme.colors.card, ...Shadows.card },
+  chosen: { borderColor: theme.colors.secondary },
+  both: { borderColor: theme.colors.primary, backgroundColor: theme.colors.roseTint },
+  faded: { opacity: 0.55 },
+  optionText: { ...Typography.h3, flex: 1, color: theme.colors.text },
+}));

@@ -77,3 +77,5 @@
 380	27379	8201779195237163	RNCWebViewSpec_autolinked_build/CMakeFiles/react_codegen_RNCWebViewSpec.dir/react/renderer/components/RNCWebViewSpec/ShadowNodes.cpp.o	7cee8e4fb08bf8c
 514	28977	8201779211120267	RNCWebViewSpec_autolinked_build/CMakeFiles/react_codegen_RNCWebViewSpec.dir/react/renderer/components/RNCWebViewSpec/Props.cpp.o	8f935017c13d2e25
 428	29340	8201779214782088	RNCWebViewSpec_autolinked_build/CMakeFiles/react_codegen_RNCWebViewSpec.dir/react/renderer/components/RNCWebViewSpec/ComponentDescriptors.cpp.o	7b19cf6e8d2ecd11
+55	67676	8201779595203693	CMakeFiles/appmodules.dir/D_/live_together/mobile/android/app/build/generated/autolinking/src/main/jni/autolinking.cpp.o	4f41d6359dfc4f1e
+67677	71029	8201779629988790	D:/live_together/mobile/android/app/build/intermediates/cxx/Debug/624h6u6b/obj/arm64-v8a/libappmodules.so	2baf1ed4adae39de

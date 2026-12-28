@@ -1,110 +1,235 @@
+import { Flame, KeyRound, RefreshCw } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Text, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useSelector } from 'react-redux';
-import { ConnectionStatus } from '../../components/games/ConnectionStatus';
+import Animated, { FadeIn, FadeInUp, interpolate, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { GameButton } from '../../components/games/GameButton';
-import { GameExitModal } from '../../components/games/GameExitModal';
-import { GameHeader } from '../../components/games/GameHeader';
-import { PlayerCard } from '../../components/games/PlayerCard';
-import { TurnIndicator } from '../../components/games/TurnIndicator';
-import { getSocket } from '../../services/socket';
-import { RootState } from '../../store';
-import { Radii, Shadows, Spacing } from '../../theme/tokens';
+import { GameProgress } from '../../components/games/GameProgress';
+import { GameShell } from '../../components/games/GameShell';
+import { CustomInput } from '../../components/ui/CustomInput';
+import { PressableScale } from '../../components/ui/PressableScale';
+import { SegmentedControl } from '../../components/ui/SegmentedControl';
+import { useGameSession } from '../../hooks/useGameSession';
+import { useLayout } from '../../hooks/useLayout';
+import { createStyles } from '../../theme/createStyles';
+import { useTheme } from '../../theme/ThemeProvider';
+import { Radii, Shadows, Typography } from '../../theme/tokens';
 
-const CATEGORIES = ['Romantic', 'Funny', 'Personal'] as const;
-const PROMPTS = {
-  Romantic: {
-    truth: ['What was your favorite moment with me this month?', 'When did you first realize you loved me?'],
-    dare: ['Send a 10-second voice note saying what you adore about me.', 'Write a 2-line love poem in Chat.'],
-  },
-  Funny: {
-    truth: ['What is the funniest habit of mine you secretly love?', 'What was your most awkward date moment?'],
-    dare: ['Send the funniest selfie in your camera roll right now.', 'Do your best impression of me on voice note.'],
-  },
-  Personal: {
-    truth: ['What is one dream you want us to achieve together?', 'What makes you feel most loved?'],
-    dare: ['Share one thing you are grateful for today.', 'Plan our next cozy date night right now.'],
-  },
+const CATEGORIES = ['romantic', 'funny', 'personal'] as const;
+type Category = (typeof CATEGORIES)[number];
+type Kind = 'truth' | 'dare';
+interface State {
+  round: number;
+  totalRounds: number;
+  turnUserId: string;
+  phase: 'choose' | 'answer' | 'react';
+  category: Category | null;
+  kind: Kind | null;
+  prompt: string | null;
+  response: string | null;
+  skipsLeft: Record<string, number>;
+  lastTurn: { userId: string; kind: Kind; prompt: string; response: string | null; reaction: string } | null;
+}
+
+const LABELS: Record<Category, string> = { romantic: 'Romantic', funny: 'Funny', personal: 'Personal' };
+const REACTIONS = [
+  { id: 'love', emoji: '❤️', label: 'Loved it' },
+  { id: 'laugh', emoji: '😂', label: 'So funny' },
+  { id: 'wow', emoji: '😮', label: 'No way' },
+];
+const FACE: Record<Kind, { colors: [string, string]; Icon: typeof Flame; title: string }> = {
+  truth: { colors: ['#A87BF2', '#7B45D6'], Icon: KeyRound, title: 'Truth' },
+  dare: { colors: ['#F47CA6', '#D9466F'], Icon: Flame, title: 'Dare' },
 };
 
-export const TruthOrDareScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const user = useSelector((s: RootState) => s.auth.user);
-  const partner = useSelector((s: RootState) => s.couple.partner);
-  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>('Romantic');
-  const [prompt, setPrompt] = useState('Choose Truth or Dare to draw a card!');
-  const [mode, setMode] = useState<'Truth' | 'Dare' | null>(null);
-  const [exitVisible, setExitVisible] = useState(false);
-
+/** The drawn card turns over when a new prompt arrives. */
+const PromptCard: React.FC<{ kind: Kind; category: Category; prompt: string }> = ({ kind, category, prompt }) => {
+  const styles = useStyles();
+  const { colors, Icon, title } = FACE[kind];
+  const turn = useSharedValue(0);
   useEffect(() => {
-    const socket = getSocket();
-    if (!socket) return;
-    const onPrompt = (data: { text: string; mode?: 'Truth' | 'Dare' }) => {
-      setPrompt(data.text);
-      if (data.mode) setMode(data.mode);
-    };
-    socket.on('game:prompt', onPrompt);
-    return () => {
-      socket.off('game:prompt', onPrompt);
-    };
-  }, []);
-
-  const draw = (type: 'truth' | 'dare') => {
-    const list = PROMPTS[category][type];
-    const text = list[Math.floor(Math.random() * list.length)];
-    const nextMode = type === 'truth' ? 'Truth' : 'Dare';
-    setMode(nextMode);
-    setPrompt(text);
-    getSocket()?.emit('game:prompt', { text, mode: nextMode });
-  };
-
+    turn.value = 0;
+    turn.value = withSpring(1, { damping: 15, stiffness: 90 });
+  }, [prompt, turn]);
+  const animated = useAnimatedStyle(() => ({
+    opacity: turn.value < 0.15 ? 0 : 1,
+    transform: [{ perspective: 900 }, { rotateY: `${interpolate(turn.value, [0, 1], [-85, 0])}deg` }],
+  }));
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <GameHeader
-        title="Truth or Dare"
-        subtitle="Playful & deep prompts"
-        onBack={() => setExitVisible(true)}
-        rightElement={<ConnectionStatus connected={Boolean(getSocket()?.connected)} />}
-      />
-
-      <View style={styles.players}>
-        <PlayerCard name={user?.displayName || 'You'} badge="Playing" isActive />
-        <PlayerCard name={partner?.displayName || 'Partner'} badge="Synced" isOnline={Boolean(partner?.isOnline)} />
-      </View>
-
-      <View style={styles.cats}>
-        {CATEGORIES.map((c) => (
-          <TouchableOpacity key={c} style={[styles.catPill, category === c && styles.catActive]} onPress={() => setCategory(c)}>
-            <Text style={[styles.catText, category === c && styles.catTextActive]}>{c}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      <LinearGradient colors={['#FFFFFF', '#FAF5FF']} style={[styles.card, Shadows.soft]}>
-        {mode && <TurnIndicator label={`${category} • ${mode}`} />}
+    <Animated.View style={[styles.cardShadow, animated]}>
+      <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.promptCard}>
+        <View style={styles.cardHead}>
+          <Icon size={18} color="#FFFFFF" />
+          <Text style={styles.cardKind}>
+            {title} · {LABELS[category]}
+          </Text>
+        </View>
         <Text style={styles.prompt}>{prompt}</Text>
       </LinearGradient>
-
-      <View style={styles.actions}>
-        <GameButton title="Truth" onPress={() => draw('truth')} />
-        <GameButton title="Dare" variant="soft" onPress={() => draw('dare')} />
-      </View>
-
-      <GameExitModal visible={exitVisible} onCancel={() => setExitVisible(false)} onConfirm={() => navigation.goBack()} />
-    </SafeAreaView>
+    </Animated.View>
   );
 };
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFF1F7', padding: Spacing.md, justifyContent: 'space-between' },
-  players: { flexDirection: 'row', gap: 12 },
-  cats: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
-  catPill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: Radii.pill, backgroundColor: '#FFFFFF' },
-  catActive: { backgroundColor: '#9333EA' },
-  catText: { fontSize: 12, fontWeight: '700', color: '#7A6C82' },
-  catTextActive: { color: '#FFFFFF' },
-  card: { borderRadius: Radii.xl, padding: 28, minHeight: 200, alignItems: 'center', justifyContent: 'center', gap: 16 },
-  prompt: { fontSize: 19, fontWeight: '700', color: '#38263D', textAlign: 'center', lineHeight: 27 },
-  actions: { gap: 10, paddingBottom: 12 },
-});
+export const TruthOrDareScreen: React.FC = () => {
+  const { theme } = useTheme();
+  const styles = useStyles();
+  const { contentWidth } = useLayout();
+  const game = useGameSession<State>('truth_or_dare');
+  const { state, session, me, partner, sending } = game;
+  const [category, setCategory] = useState<Category>('romantic');
+  const [answer, setAnswer] = useState('');
+  const mine = state?.turnUserId === me.id;
+  const active = session?.status === 'active';
+  const cardWidth = Math.min((contentWidth - 12) / 2, 220);
+  useEffect(() => setAnswer(''), [state?.prompt, state?.phase]);
+
+  const prompt = !state
+    ? ''
+    : state.phase === 'choose'
+      ? mine
+        ? 'Your turn. Truth or dare?'
+        : `${partner.name} is choosing`
+      : state.phase === 'answer'
+        ? mine
+          ? state.kind === 'truth'
+            ? 'Tell the truth'
+            : 'Do it, then say how it went'
+          : `${partner.name} is on it`
+        : mine
+          ? `Waiting for ${partner.name}'s reaction`
+          : 'How was that?';
+
+  const skips = state?.skipsLeft[me.id] ?? 0;
+  const footer = !state || !active ? null : mine && state.phase === 'answer' ? (
+    <View style={styles.footer}>
+      <GameButton
+        title={state.kind === 'truth' ? 'Send my truth' : 'I did it'}
+        loading={sending}
+        disabled={state.kind === 'truth' && !answer.trim()}
+        onPress={() => game.play({ type: 'answer', text: answer.trim() })}
+      />
+      {skips > 0 && <GameButton title={`Draw another card (${skips} left)`} variant="ghost" onPress={() => game.play({ type: 'skip' })} />}
+    </View>
+  ) : !mine && state.phase === 'react' ? (
+    <View style={styles.footer}>
+      <View style={styles.reactions}>
+        {REACTIONS.map(({ id, emoji, label }) => (
+          <PressableScale key={id} disabled={sending} accessibilityLabel={label} onPress={() => game.play({ type: 'react', reaction: id })} style={styles.reaction}>
+            <Text style={styles.emoji}>{emoji}</Text>
+            <Text style={styles.reactionText}>{label}</Text>
+          </PressableScale>
+        ))}
+      </View>
+      {state.kind === 'dare' && <GameButton title="Not convinced, do it again" variant="ghost" onPress={() => game.play({ type: 'react', reaction: 'again' })} />}
+    </View>
+  ) : null;
+
+  return (
+    <GameShell
+      type="truth_or_dare"
+      game={game}
+      hideScores
+      subtitle={state ? `Card ${state.round} of ${state.totalRounds}` : undefined}
+      prompt={prompt}
+      summary="Ten cards closer than you were an hour ago."
+      footer={footer}
+    >
+      {state && (
+        <View style={styles.stage}>
+          <GameProgress round={state.round - 1} total={state.totalRounds} />
+          {state.phase === 'choose' ? (
+            <Animated.View key={`choose-${state.round}`} entering={FadeIn.duration(260)} style={styles.choose}>
+              {state.lastTurn && (
+                <View style={styles.last}>
+                  <Text style={styles.lastText} numberOfLines={3}>
+                    {REACTIONS.find((r) => r.id === state.lastTurn?.reaction)?.emoji}{' '}
+                    {state.lastTurn.userId === me.id ? 'You' : partner.name}
+                    {state.lastTurn.response ? `: “${state.lastTurn.response}”` : ' took the dare'}
+                  </Text>
+                </View>
+              )}
+              {mine && <SegmentedControl options={CATEGORIES} value={category} onChange={setCategory} labels={LABELS} />}
+              <View style={styles.pair}>
+                {(['truth', 'dare'] as const).map((kind, index) => {
+                  const { colors, Icon, title } = FACE[kind];
+                  return (
+                    <PressableScale
+                      key={kind}
+                      disabled={!mine || !active || sending}
+                      accessibilityLabel={title}
+                      onPress={() => game.play({ type: 'choose', category, kind })}
+                      style={[styles.pick, { width: cardWidth, height: cardWidth * 1.42, transform: [{ rotate: index === 0 ? '-4deg' : '4deg' }] }, !mine && styles.resting]}
+                    >
+                      <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.pickFace}>
+                        <View style={styles.pickBorder}>
+                          <Icon size={cardWidth * 0.28} color="#FFFFFF" strokeWidth={1.8} />
+                          <Text style={styles.pickText}>{title}</Text>
+                        </View>
+                      </LinearGradient>
+                    </PressableScale>
+                  );
+                })}
+              </View>
+            </Animated.View>
+          ) : (
+            state.kind && state.category && state.prompt && (
+              <View style={styles.answer}>
+                <PromptCard kind={state.kind} category={state.category} prompt={state.prompt} />
+                {state.phase === 'react' && (
+                  <Animated.View entering={FadeInUp.duration(260)} style={[styles.response, mine && styles.responseMine]}>
+                    <Text style={styles.responseText}>{state.response ?? (mine ? 'You did it.' : `${partner.name} says it's done.`)}</Text>
+                  </Animated.View>
+                )}
+                {state.phase === 'answer' && mine && active && (
+                  <CustomInput
+                    value={answer}
+                    onChangeText={setAnswer}
+                    multiline
+                    maxLength={500}
+                    accessibilityLabel="Your answer"
+                    placeholder={state.kind === 'truth' ? 'Only the two of you will see this' : 'Add a note if you like'}
+                  />
+                )}
+                {state.phase === 'answer' && !mine && (
+                  <View style={styles.waiting}>
+                    <RefreshCw size={15} color={theme.colors.textSecondary} />
+                    <Text style={styles.waitingText}>The answer appears here the moment {partner.name} sends it.</Text>
+                  </View>
+                )}
+              </View>
+            )
+          )}
+        </View>
+      )}
+    </GameShell>
+  );
+};
+
+const useStyles = createStyles((theme) => ({
+  stage: { flex: 1, gap: 20 },
+  choose: { flex: 1, gap: 22, justifyContent: 'center' },
+  last: { alignSelf: 'center', borderRadius: Radii.lg, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: theme.colors.creamTint },
+  lastText: { ...Typography.label, textAlign: 'center', color: theme.colors.text },
+  pair: { flexDirection: 'row', justifyContent: 'center', gap: 12, paddingVertical: 10 },
+  pick: { borderRadius: Radii.xl, ...Shadows.soft },
+  resting: { opacity: 0.6 },
+  pickFace: { flex: 1, borderRadius: Radii.xl, padding: 9 },
+  pickBorder: { flex: 1, borderRadius: Radii.xl - 8, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.45)', alignItems: 'center', justifyContent: 'center', gap: 14 },
+  pickText: { ...Typography.display, fontSize: 27, lineHeight: 34, color: '#FFFFFF' },
+  answer: { flex: 1, gap: 18, justifyContent: 'center' },
+  cardShadow: { borderRadius: Radii.xl, ...Shadows.soft },
+  promptCard: { borderRadius: Radii.xl, padding: 24, minHeight: 210, gap: 18 },
+  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cardKind: { ...Typography.label, fontWeight: '700', color: '#FFFFFF' },
+  prompt: { ...Typography.display, fontSize: 27, lineHeight: 36, color: '#FFFFFF' },
+  response: { alignSelf: 'flex-start', maxWidth: '92%', borderRadius: Radii.lg, borderBottomLeftRadius: 6, padding: 16, backgroundColor: theme.colors.card, ...Shadows.card },
+  responseMine: { alignSelf: 'flex-end', borderBottomLeftRadius: Radii.lg, borderBottomRightRadius: 6 },
+  responseText: { ...Typography.body, color: theme.colors.text },
+  waiting: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
+  waitingText: { ...Typography.caption, color: theme.colors.textSecondary, flexShrink: 1 },
+  footer: { gap: 6 },
+  reactions: { flexDirection: 'row', gap: 10 },
+  reaction: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 12, borderRadius: Radii.lg, backgroundColor: theme.colors.card, ...Shadows.card },
+  emoji: { fontSize: 28, lineHeight: 36 },
+  reactionText: { ...Typography.caption, color: theme.colors.textSecondary },
+}));

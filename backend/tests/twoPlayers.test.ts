@@ -37,7 +37,7 @@ class Phone {
     return { status: response.status, ...((await response.json()) as any) };
   }
   async signup(name: string) {
-    const username = `${name}${Date.now()}`;
+    const username = `${name.replace(/\W/g, '')}${Date.now()}`;
     const { data } = await this.request('POST', '/auth/signup', {
       displayName: name, username, email: `${username}@example.test`, password: 'test-password-1',
     });

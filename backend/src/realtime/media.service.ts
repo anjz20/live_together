@@ -53,6 +53,8 @@ export async function controlVideo(coupleId: string, userId: string, command: Pl
   const videoUrl = id && `https://www.youtube.com/watch?v=${id}`;
 
   const current = await activeVideo(coupleId);
+  // One thing plays at a time, and the song stops first so no phone ever hears both.
+  if (command.playing && (videoUrl || current)) await pause(await MusicRoomModel.findOne({ coupleId }));
   if (videoUrl && current?.videoUrl !== videoUrl) {
     // Every video gets its own room, so finished ones become the couple's history.
     await WatchRoomModel.updateMany({ coupleId, status: 'active' }, { status: 'ended', isPlaying: false });
@@ -71,8 +73,6 @@ export async function controlVideo(coupleId: string, userId: string, command: Pl
     current.lastSyncedAt = new Date();
     await current.save();
   }
-  // One thing plays at a time.
-  if (command.playing) await pause(await MusicRoomModel.findOne({ coupleId }));
 }
 
 export async function controlMusic(coupleId: string, command: PlaybackCommand): Promise<void> {
@@ -97,11 +97,11 @@ export async function controlMusic(coupleId: string, command: PlaybackCommand): 
       room.recentlyPlayed = [entry, ...room.recentlyPlayed.filter((item) => item.id !== uri)].slice(0, RECENT_LIMIT);
     }
   }
+  if (command.playing) await pause(await activeVideo(coupleId));
   room.isPlaying = command.playing;
   room.positionSec = command.positionSec;
   room.lastSyncedAt = new Date();
   await room.save();
-  if (command.playing) await pause(await activeVideo(coupleId));
 }
 
 /** The last videos the couple watched, newest first and without repeats. */

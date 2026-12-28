@@ -7,6 +7,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { FloatingTabBar } from '../components/navigation/FloatingTabBar';
 import { CallHost } from '../components/overlays/CallHost';
 import { GameInviteHost } from '../components/overlays/GameInviteHost';
+import { InviteLinkHost } from '../components/overlays/InviteLinkHost';
 import { ToastHost } from '../components/ui/Toast';
 import { useAppDispatch, useAppSelector } from '../hooks/useAppStore';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
@@ -171,6 +172,7 @@ export const RootNavigator: React.FC = () => {
           </>
         )}
       </Stack.Navigator>
+      <InviteLinkHost />
       <GameInviteHost />
       <CallHost />
       <ToastHost />

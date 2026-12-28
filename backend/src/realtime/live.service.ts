@@ -99,20 +99,28 @@ export async function buildLiveState(coupleId: string) {
 }
 
 const pending = new Map<string, NodeJS.Timeout>();
+/** One at a time per couple, so an older picture can never arrive after a newer one. */
+const sending = new Map<string, Promise<void>>();
+
+async function sendLiveState(coupleId: string): Promise<void> {
+  try {
+    const state = await buildLiveState(coupleId);
+    if (state) getIo()?.to(coupleRoom(coupleId)).emit('live:state', state);
+  } catch (error) {
+    logger.error('Could not broadcast live state', error);
+  }
+}
 
 /** Coalesces bursts (connect, join and move often land together) into one broadcast. */
 export function broadcastLiveState(coupleId: string | undefined): void {
   if (!coupleId || pending.has(coupleId)) return;
   pending.set(
     coupleId,
-    setTimeout(async () => {
+    setTimeout(() => {
       pending.delete(coupleId);
-      try {
-        const state = await buildLiveState(coupleId);
-        if (state) getIo()?.to(coupleRoom(coupleId)).emit('live:state', state);
-      } catch (error) {
-        logger.error('Could not broadcast live state', error);
-      }
+      const turn = (sending.get(coupleId) ?? Promise.resolve()).then(() => sendLiveState(coupleId));
+      sending.set(coupleId, turn);
+      turn.finally(() => sending.get(coupleId) === turn && sending.delete(coupleId));
     }, 40),
   );
 }

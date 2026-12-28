@@ -1,5 +1,6 @@
 import { AppState } from 'react-native';
 import { AppDispatch } from '../store';
+import { callConnected, clearCall, setCall } from '../store/callSlice';
 import { setPartnerPresence } from '../store/coupleSlice';
 import { closeGame, receiveStroke, upsertGame } from '../store/gamesSlice';
 import { resetLive, setConnection, setLiveState } from '../store/liveSlice';
@@ -66,6 +67,13 @@ export function startRealtime({ userId, dispatch, partnerName, onPaired, onUnpai
   });
   socket.on('game:invite-cancelled', ({ sessionId }) => dispatch(closeGame({ sessionId, status: 'abandoned' })));
   socket.on('game:ended', () => toast(`${partnerName()} ended the game`));
+
+  socket.on('call:incoming', ({ callId, type }) => {
+    haptic('heartbeat');
+    dispatch(setCall({ callId, type, phase: 'incoming', connectedAt: null }));
+  });
+  socket.on('call:answered', () => dispatch(callConnected(Date.now())));
+  socket.on('call:ended', () => dispatch(clearCall()));
 
   if (socket.connected) resync();
 

@@ -106,6 +106,7 @@ class PresenceRegistry {
 
   isTyping = (userId: string) => this.typingTimers.has(userId);
   isInLounge = (userId: string) => this.of(userId).some((connection) => connection.inLounge);
+  isLoungeInUse = (coupleId: string) => [...this.connections.values()].some((c) => c.coupleId === coupleId && c.inLounge);
   hasGameOpen = (userId: string, sessionId: string) => this.of(userId).some((c) => c.games.has(sessionId));
   openGameOf = (userId: string): string | null => this.of(userId).flatMap((c) => [...c.games])[0] ?? null;
 

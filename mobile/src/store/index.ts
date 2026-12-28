@@ -1,5 +1,6 @@
 import { combineReducers, configureStore, UnknownAction } from '@reduxjs/toolkit';
 import authReducer, { clearAuth } from './authSlice';
+import callReducer from './callSlice';
 import coupleReducer from './coupleSlice';
 import gamesReducer from './gamesSlice';
 import liveReducer from './liveSlice';
@@ -7,6 +8,7 @@ import liveReducer from './liveSlice';
 const appReducer = combineReducers({
   auth: authReducer,
   couple: coupleReducer,
+  call: callReducer,
   live: liveReducer,
   games: gamesReducer,
 });

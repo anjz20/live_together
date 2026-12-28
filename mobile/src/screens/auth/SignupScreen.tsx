@@ -1,124 +1,75 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AtSign, Lock, Mail, User } from 'lucide-react-native';
 import React, { useState } from 'react';
-import {
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useDispatch } from 'react-redux';
+import { View } from 'react-native';
+import { AuthFrame } from '../../components/ui/AuthFrame';
+import { CustomInput } from '../../components/ui/CustomInput';
 import { GradientButton } from '../../components/ui/GradientButton';
-import { api } from '../../services/api';
-import { setAuthUser } from '../../store/authSlice';
+import { SegmentedControl } from '../../components/ui/SegmentedControl';
+import { useAppDispatch } from '../../hooks/useAppStore';
+import { errorMessage } from '../../services/api';
+import { haptic } from '../../services/haptics';
+import { signIn } from '../../services/session';
 import { useTheme } from '../../theme/ThemeProvider';
-import { Radii, Spacing, Typography } from '../../theme/tokens';
+
+type Field = 'displayName' | 'username' | 'email' | 'password';
+
+/** The same limits the server enforces, said kindly and next to the field. */
+const RULES: Record<Field, { valid: (value: string) => boolean; message: string }> = {
+  displayName: { valid: (v) => v.length >= 2, message: 'Use at least 2 letters.' },
+  username: { valid: (v) => /^[a-zA-Z0-9_]{3,30}$/.test(v), message: 'At least 3 letters, numbers or _.' },
+  email: { valid: (v) => /^\S+@\S+\.\S+$/.test(v), message: "That doesn't look like an email address." },
+  password: { valid: (v) => v.length >= 8, message: 'Use at least 8 characters.' },
+};
 
 export const SignupScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { theme } = useTheme();
-  const dispatch = useDispatch();
-  const [displayName, setDisplayName] = useState('');
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const dispatch = useAppDispatch();
+  const [form, setForm] = useState<Record<Field, string>>({ displayName: '', username: '', email: '', password: '' });
+  const [errors, setErrors] = useState<Partial<Record<Field | 'server', string>>>({});
   const [loading, setLoading] = useState(false);
+  const ink = theme.colors.textSecondary;
 
-  const handleSignup = async () => {
-    if (!displayName.trim() || !username.trim() || !email.trim() || password.length < 8) {
-      Alert.alert('Check fields', 'Please fill all fields (password min 8 chars).');
-      return;
-    }
+  const bind = (field: Field) => ({
+    value: form[field],
+    error: errors[field],
+    onChangeText: (value: string) => {
+      setForm((prev) => ({ ...prev, [field]: value }));
+      setErrors((prev) => ({ ...prev, [field]: undefined, server: undefined }));
+    },
+  });
+
+  const submit = async () => {
+    const values = { ...form, displayName: form.displayName.trim(), username: form.username.trim(), email: form.email.trim() };
+    const problems = Object.fromEntries(
+      (Object.keys(RULES) as Field[]).filter((field) => !RULES[field].valid(values[field])).map((field) => [field, RULES[field].message]),
+    );
+    setErrors(problems);
+    if (Object.keys(problems).length > 0) return haptic('warning');
     setLoading(true);
     try {
-      const res = await api.post('/auth/signup', {
-        displayName: displayName.trim(),
-        username: username.trim(),
-        email: email.trim(),
-        password,
-      });
-      const { user, accessToken, refreshToken } = res.data.data;
-      await AsyncStorage.setItem('accessToken', accessToken);
-      await AsyncStorage.setItem('refreshToken', refreshToken);
-      dispatch(setAuthUser(user));
-    } catch (err: any) {
-      Alert.alert('Signup failed', err?.response?.data?.message || 'Could not create account');
-    } finally {
+      await signIn(dispatch, '/auth/signup', values);
+    } catch (err) {
+      haptic('warning');
+      setErrors({ password: errorMessage(err, 'Could not create your account. Try again.') });
       setLoading(false);
     }
   };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.inner}>
-        <Text style={[styles.title, { color: theme.colors.text }]}>Create Account</Text>
-        <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
-          Start your journey together
-        </Text>
-
-        <View style={styles.form}>
-          <TextInput
-            placeholder="Your Name"
-            placeholderTextColor={theme.colors.textSecondary}
-            value={displayName}
-            onChangeText={setDisplayName}
-            style={[styles.input, { backgroundColor: theme.colors.card, color: theme.colors.text, borderColor: theme.colors.border }]}
-          />
-          <TextInput
-            placeholder="Username (letters, numbers, _)"
-            placeholderTextColor={theme.colors.textSecondary}
-            value={username}
-            onChangeText={setUsername}
-            autoCapitalize="none"
-            style={[styles.input, { backgroundColor: theme.colors.card, color: theme.colors.text, borderColor: theme.colors.border }]}
-          />
-          <TextInput
-            placeholder="Email"
-            placeholderTextColor={theme.colors.textSecondary}
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            style={[styles.input, { backgroundColor: theme.colors.card, color: theme.colors.text, borderColor: theme.colors.border }]}
-          />
-          <TextInput
-            placeholder="Password (min 8 characters)"
-            placeholderTextColor={theme.colors.textSecondary}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            style={[styles.input, { backgroundColor: theme.colors.card, color: theme.colors.text, borderColor: theme.colors.border }]}
-          />
-
-          <GradientButton title="Sign Up" onPress={handleSignup} loading={loading} />
-        </View>
-
-        <View style={styles.footer}>
-          <Text style={{ color: theme.colors.textSecondary }}>Already have an account? </Text>
-          <TouchableOpacity onPress={() => navigation.goBack()}>
-            <Text style={{ color: theme.colors.primary, fontWeight: '700' }}>Sign In</Text>
-          </TouchableOpacity>
-        </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+    <AuthFrame title="Begin together" subtitle="Your side of a space made for two">
+      <SegmentedControl
+        options={['in', 'up'] as const}
+        value="up"
+        labels={{ in: 'Sign in', up: 'Sign up' }}
+        onChange={() => navigation.goBack()}
+      />
+      <View style={{ gap: 14 }}>
+        <CustomInput label="Your name" placeholder="What does your love call you?" {...bind('displayName')} leftIcon={<User size={18} color={ink} />} />
+        <CustomInput label="Username" placeholder="letters, numbers or _" autoCapitalize="none" {...bind('username')} leftIcon={<AtSign size={18} color={ink} />} />
+        <CustomInput label="Email address" placeholder="you@example.com" autoCapitalize="none" autoComplete="email" keyboardType="email-address" {...bind('email')} leftIcon={<Mail size={18} color={ink} />} />
+        <CustomInput label="Password" placeholder="At least 8 characters" isPassword autoComplete="new-password" onSubmitEditing={submit} {...bind('password')} leftIcon={<Lock size={18} color={ink} />} />
+        <GradientButton title="Create account" onPress={submit} loading={loading} />
+      </View>
+    </AuthFrame>
   );
 };
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  inner: { flex: 1, padding: Spacing.lg, justifyContent: 'center' },
-  title: { ...Typography.h1 },
-  subtitle: { ...Typography.body, marginTop: 4, marginBottom: Spacing.lg },
-  form: { gap: Spacing.md },
-  input: {
-    borderWidth: 1,
-    borderRadius: Radii.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 14,
-    fontSize: 15,
-  },
-  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: Spacing.xl },
-});

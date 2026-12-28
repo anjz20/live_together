@@ -32,6 +32,9 @@ const authSlice = createSlice({
       state.isAuthenticated = true;
       state.isLoading = false;
     },
+    setCoupleId: (state, action: PayloadAction<string | null>) => {
+      if (state.user) state.user.coupleId = action.payload;
+    },
     clearAuth: (state) => {
       state.user = null;
       state.isAuthenticated = false;
@@ -43,5 +46,5 @@ const authSlice = createSlice({
   },
 });
 
-export const { setAuthUser, clearAuth, setAuthLoading } = authSlice.actions;
+export const { setAuthUser, setCoupleId, clearAuth, setAuthLoading } = authSlice.actions;
 export default authSlice.reducer;

@@ -50,9 +50,13 @@ export function refreshSession(): Promise<string | null> {
   return refreshing;
 }
 
+const PREVIEW_MESSAGE = 'This is a preview. Sign in with your partner to do this.';
+
 api.interceptors.request.use(async (config) => {
   const token = await AsyncStorage.getItem('accessToken');
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  // Without a token this is the "Skip login" preview, which has no couple to read or write.
+  else if (!config.url?.startsWith('/auth/')) throw new Error(PREVIEW_MESSAGE);
   return config;
 });
 
@@ -80,5 +84,6 @@ export function mediaUri(path?: string | null): string | undefined {
 
 export function errorMessage(error: any, fallback: string): string {
   if (error?.response?.data?.message) return error.response.data.message;
+  if (error?.message === PREVIEW_MESSAGE) return PREVIEW_MESSAGE;
   return error?.request ? "Can't reach your little world. Check your connection." : fallback;
 }

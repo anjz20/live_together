@@ -6,6 +6,7 @@ import { CoupleModel } from '../modules/couples/couple.model';
 import { UserModel } from '../modules/users/user.model';
 import { coupleRoom, getIo, setIo, userRoom } from '../realtime/io';
 import { broadcastLiveState, buildLiveState } from '../realtime/live.service';
+import { settleAfterRestart, settleMedia } from '../realtime/media.service';
 import { presence } from '../realtime/presence.registry';
 import { AuthUserPayload } from '../types/express';
 import { AppError } from '../utils/appError';
@@ -74,6 +75,7 @@ export function initializeSocketServer(httpServer: HttpServer): Server {
         UserModel.updateOne({ _id: userId }, { isOnline: false, lastSeen })
           .catch((error) => logger.error('Could not store presence', error))
           .finally(() => broadcastLiveState(coupleId));
+        settleMedia(coupleId);
         if (coupleId) io.to(coupleRoom(coupleId)).emit('presence:update', { userId, isOnline: false, lastSeen });
       };
       if (wasLast) {
@@ -106,6 +108,7 @@ export function initializeSocketServer(httpServer: HttpServer): Server {
 export async function resetRealtimeState(): Promise<void> {
   await UserModel.updateMany({ isOnline: true }, { isOnline: false });
   await initializeGameClocks();
+  settleAfterRestart();
 }
 
 /** Moves already-connected phones into (or out of) a couple without making them reconnect. */

@@ -153,6 +153,34 @@ test('two phones, one little world', { skip }, async (t) => {
     await Promise.all([maya.emit('media:lounge', { open: false }), liam.emit('media:lounge', { open: false })]);
   });
 
+  await t.test('one shared player: same video, one thing at a time, paused when both leave', async () => {
+    const watch = (id: string) => `https://www.youtube.com/watch?v=${id}`;
+    await Promise.all([maya.emit('media:lounge', { open: true }), liam.emit('media:lounge', { open: true })]);
+    await maya.emit('media:music', { playing: true, track: 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT', title: 'Our song' });
+    liam.clear();
+    await maya.emit('media:youtube', { playing: true, url: 'https://youtu.be/dQw4w9WgXcQ?si=x', title: 'First dance', positionSec: 12 });
+    const live = await liam.until('live:state', (s) => s.together?.kind === 'watching');
+    assert.equal(live.media.video.url, watch('dQw4w9WgXcQ'));
+    assert.equal(live.media.video.title, 'First dance');
+    assert.equal(live.media.video.positionSec, 12);
+    assert.equal(live.media.music.uri, 'spotify:track:4cOdK2wGLETKBW3PvgPWqT');
+    assert.equal(live.media.music.isPlaying, false, 'the song makes way for the video');
+
+    assert.equal((await liam.emit('media:youtube', { playing: true, url: 'https://example.test/x' })).code, 'INVALID_LINK');
+    await liam.emit('media:youtube', { playing: true, url: watch('aaaaaaaaaaa'), title: 'Second' });
+    const recent = await liam.request('GET', '/watch-rooms/recent');
+    assert.deepEqual(recent.data.map((item: any) => item.title), ['Second', 'First dance']);
+
+    await maya.emit('media:lounge', { open: false });
+    const stillOn = (await maya.emit('live:sync')).live;
+    assert.equal(stillOn.media.video.isPlaying, true, 'one of them is still watching');
+    await liam.emit('media:lounge', { open: false });
+    const settled = (await maya.emit('live:sync')).live;
+    assert.equal(settled.media.video.isPlaying, false);
+    assert.ok(settled.media.video.positionSec < 5, 'kept its place');
+    maya.clear();
+  });
+
   await t.test('invitations: receive, decline, withdraw, and never fork into two games', async () => {
     liam.clear(); maya.clear();
     const { session } = await maya.emit('game:invite', { gameType: 'connect_four' });

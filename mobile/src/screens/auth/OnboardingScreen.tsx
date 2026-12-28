@@ -1,21 +1,23 @@
-import LinearGradient from 'react-native-linear-gradient';
-import { Heart } from 'lucide-react-native';
-import React, { useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useRef, useState } from 'react';
+import { FlatList, Image, StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { GradientButton } from '../../components/ui/GradientButton';
+import { PressableScale } from '../../components/ui/PressableScale';
+import { Screen } from '../../components/ui/Screen';
 import { TogetherLogo } from '../../components/ui/TogetherLogo';
+import { useLayout } from '../../hooks/useLayout';
+import { createStyles } from '../../theme/createStyles';
 import { useTheme } from '../../theme/ThemeProvider';
-import { Spacing, Typography } from '../../theme/tokens';
+import { Typography } from '../../theme/tokens';
 
 const SLIDES = [
   {
     title: 'Distance means so little when someone means so much.',
-    desc: 'Stay close across time zones with gentle daily check-ins, shared rituals, and a space built just for two.',
+    desc: 'Stay close across time zones with daily questions, shared rituals and a space built just for two.',
   },
   {
     title: 'Make every moment feel closer.',
-    desc: 'Listen to music in sync, watch movies together, and play cozy multiplayer couple games.',
+    desc: 'Listen to the same song, watch the same video, and play games live from wherever you are.',
   },
   {
     title: 'Your own little universe, together.',
@@ -23,95 +25,100 @@ const SLIDES = [
   },
 ];
 
+const Dot: React.FC<{ active: boolean }> = ({ active }) => {
+  const { theme } = useTheme();
+  const animated = useAnimatedStyle(() => ({ width: withTiming(active ? 24 : 7, { duration: 220 }) }));
+  return <Animated.View style={[styles.dot, { backgroundColor: active ? theme.colors.primary : theme.colors.violetTint }, animated]} />;
+};
+
 export const OnboardingScreen: React.FC<{ onDone: () => void }> = ({ onDone }) => {
   const { theme } = useTheme();
+  const themed = useStyles();
+  const { contentWidth, height, isCompact } = useLayout();
   const [index, setIndex] = useState(0);
-
-  const next = () => {
-    if (index < SLIDES.length - 1) setIndex(index + 1);
-    else onDone();
-  };
+  const pages = useRef<FlatList>(null);
+  const art = Math.min(contentWidth * 0.86, height * (isCompact ? 0.36 : 0.42));
+  const isLast = index === SLIDES.length - 1;
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: '#FFFFFF' }]}>
-      <View style={styles.header}>
-        <View style={styles.brand}>
-          <View style={styles.brandIcon}>
-            <Heart size={16} color="#7B3FE4" />
+    <Screen
+      scroll={false}
+      header={
+        <View style={styles.header}>
+          <View style={styles.brand}>
+            <TogetherLogo size={26} />
+            <Text style={themed.brandText}>Together</Text>
           </View>
-          <Text style={[styles.brandText, { color: theme.colors.text }]}>Together</Text>
+          <PressableScale onPress={onDone} accessibilityLabel="Skip introduction">
+            <Text style={themed.skip}>Skip</Text>
+          </PressableScale>
         </View>
-        <TouchableOpacity onPress={onDone}>
-          <Text style={[styles.skip, { color: theme.colors.textSecondary }]}>Skip</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.center}>
-        <LinearGradient colors={['#FCEAF4', '#EAD9FF']} style={styles.heroFrame}>
-          <LinearGradient colors={['#FDF6F2', '#F7EAF2']} style={styles.heroInner}>
-            <TogetherLogo size={110} />
-          </LinearGradient>
-        </LinearGradient>
-
-        <Text style={[styles.title, { color: theme.colors.text }]}>{SLIDES[index].title}</Text>
-        <Text style={[styles.desc, { color: theme.colors.textSecondary }]}>{SLIDES[index].desc}</Text>
-      </View>
-
-      <View style={styles.footer}>
-        <View style={styles.dots}>
-          {SLIDES.map((_, i) => (
-            <View
-              key={i}
-              style={[
-                styles.dot,
-                {
-                  width: i === index ? 24 : 6,
-                  backgroundColor: i === index ? '#7B3FE4' : '#D6C2F0',
-                },
-              ]}
-            />
-          ))}
+      }
+      footer={
+        <View style={styles.footer}>
+          <View style={styles.dots}>
+            {SLIDES.map((_, i) => (
+              <Dot key={i} active={i === index} />
+            ))}
+          </View>
+          <GradientButton
+            title={isLast ? 'Get started' : 'Continue'}
+            onPress={() => (isLast ? onDone() : pages.current?.scrollToOffset({ offset: contentWidth * (index + 1), animated: true }))}
+          />
         </View>
-
-        <GradientButton
-          title={index === SLIDES.length - 1 ? 'Get Started  →' : 'Continue  →'}
-          onPress={next}
-        />
+      }
+    >
+      <View style={styles.hero}>
+        <View style={[themed.arch, { width: art * 0.84, height: art, borderTopLeftRadius: art, borderTopRightRadius: art }]}>
+          <Image source={require('../../assets/couple-illustration.jpg')} style={styles.image} resizeMode="cover" accessibilityLabel="A couple holding hands" />
+        </View>
       </View>
-    </SafeAreaView>
+      <FlatList
+        ref={pages}
+        data={SLIDES}
+        horizontal
+        pagingEnabled
+        bounces={false}
+        showsHorizontalScrollIndicator={false}
+        style={styles.pages}
+        getItemLayout={(_, i) => ({ length: contentWidth, offset: contentWidth * i, index: i })}
+        onScroll={(event) => setIndex(Math.round(event.nativeEvent.contentOffset.x / contentWidth))}
+        scrollEventThrottle={32}
+        keyExtractor={(slide) => slide.title}
+        renderItem={({ item }) => (
+          <View style={[styles.slide, { width: contentWidth }]}>
+            <Text style={themed.title}>{item.title}</Text>
+            <Text style={themed.desc}>{item.desc}</Text>
+          </View>
+        )}
+      />
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, justifyContent: 'space-between' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  brandIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#F0E6FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  brandText: { ...Typography.h3, fontSize: 17, fontWeight: '700' },
-  skip: { ...Typography.body, fontWeight: '500', fontSize: 14 },
-  center: { alignItems: 'center', paddingHorizontal: Spacing.xs },
-  heroFrame: {
-    width: '100%',
-    aspectRatio: 1.08,
-    borderRadius: 28,
-    padding: 14,
-  },
-  heroInner: {
-    flex: 1,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: { ...Typography.h1, fontSize: 25, textAlign: 'center', marginTop: Spacing.lg, lineHeight: 33 },
-  desc: { ...Typography.body, textAlign: 'center', marginTop: Spacing.sm, lineHeight: 22, paddingHorizontal: Spacing.sm },
-  footer: { gap: 18, paddingBottom: Spacing.xs },
-  dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
-  dot: { height: 6, borderRadius: 3 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  hero: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  image: { width: '100%', height: '100%' },
+  pages: { flexGrow: 0 },
+  slide: { paddingHorizontal: 6, gap: 10 },
+  footer: { gap: 20 },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
+  dot: { height: 7, borderRadius: 4 },
 });
+
+const useStyles = createStyles((theme) => ({
+  brandText: { ...Typography.h2, color: theme.colors.text },
+  skip: { ...Typography.label, color: theme.colors.textSecondary, padding: 6 },
+  arch: {
+    overflow: 'hidden',
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    borderWidth: 5,
+    borderColor: theme.colors.glassEdge,
+    backgroundColor: theme.colors.roseTint,
+  },
+  title: { ...Typography.h1, textAlign: 'center', color: theme.colors.text },
+  desc: { ...Typography.body, textAlign: 'center', color: theme.colors.textSecondary },
+}));

@@ -7,6 +7,7 @@ import { disconnectSocket } from './socket';
 
 /** Local-only account behind "Skip login". It has no token, so nothing it shows is ever live. */
 export const PREVIEW_USER_ID = 'demo';
+const PROFILE_KEY = 'profile';
 
 const toProfile = (raw: any): UserProfile => ({
   id: raw.id ?? raw._id,
@@ -19,11 +20,31 @@ const toProfile = (raw: any): UserProfile => ({
   bio: raw.bio,
 });
 
+/** Shows this profile everywhere and remembers it, so the app can open without a connection. */
+export function applyProfile(dispatch: AppDispatch, raw: any): void {
+  const profile = toProfile(raw);
+  dispatch(setAuthUser(profile));
+  AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile)).catch(() => {});
+}
+
 export async function signIn(dispatch: AppDispatch, path: '/auth/login' | '/auth/signup', body: object): Promise<void> {
   const res = await api.post(path, body);
   const { user, accessToken, refreshToken } = res.data.data;
   await saveTokens(accessToken, refreshToken);
-  dispatch(setAuthUser(toProfile(user)));
+  applyProfile(dispatch, user);
+}
+
+export function enterPreview(dispatch: AppDispatch): void {
+  dispatch(
+    setAuthUser({
+      id: PREVIEW_USER_ID,
+      email: 'preview@together.app',
+      username: 'preview',
+      displayName: 'You',
+      inviteCode: 'PREVIEW',
+      coupleId: 'preview',
+    }),
+  );
 }
 
 /** Picks up where the user left off when the app is opened again. */
@@ -31,11 +52,16 @@ export async function restoreSession(dispatch: AppDispatch): Promise<void> {
   try {
     if (await AsyncStorage.getItem('accessToken')) {
       const res = await api.get('/users/me');
-      dispatch(setAuthUser(toProfile(res.data.data)));
+      applyProfile(dispatch, res.data.data);
       return;
     }
-  } catch {
-    // Offline or expired: fall through to the sign-in screen.
+  } catch (error: any) {
+    // No answer means no connection, not a bad session: open with what is known and let the socket retry.
+    const saved = error?.response ? null : await AsyncStorage.getItem(PROFILE_KEY);
+    if (saved) {
+      dispatch(setAuthUser(JSON.parse(saved)));
+      return;
+    }
   }
   dispatch(setAuthLoading(false));
 }
@@ -58,6 +84,6 @@ export async function loadCouple(dispatch: AppDispatch, userId: string): Promise
 export async function signOut(dispatch: AppDispatch): Promise<void> {
   await api.post('/auth/logout').catch(() => {});
   disconnectSocket();
-  await AsyncStorage.multiRemove(['accessToken', 'refreshToken']);
+  await AsyncStorage.multiRemove(['accessToken', 'refreshToken', PROFILE_KEY]);
   dispatch(clearAuth());
 }

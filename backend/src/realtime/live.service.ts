@@ -76,10 +76,23 @@ export async function buildLiveState(coupleId: string) {
     games: sessions.map(sessionSummary),
     media: {
       music: music
-        ? { isPlaying: music.isPlaying, track: music.currentTrack?.title ?? '', since: music.lastSyncedAt, positionSec: music.positionSec }
+        ? {
+            isPlaying: music.isPlaying,
+            track: music.currentTrack?.title ?? '',
+            uri: music.currentTrack?.uri ?? null,
+            artworkUrl: music.currentTrack?.artworkUrl ?? null,
+            since: music.lastSyncedAt,
+            positionSec: music.positionSec,
+          }
         : null,
       video: video
-        ? { isPlaying: video.isPlaying, url: video.videoUrl, since: video.lastSyncedAt, positionSec: video.positionSec }
+        ? {
+            isPlaying: video.isPlaying,
+            url: video.videoUrl,
+            title: video.title,
+            since: video.lastSyncedAt,
+            positionSec: video.positionSec,
+          }
         : null,
     },
   };

@@ -7,6 +7,7 @@ const router = Router();
 
 router.use(authenticate, requireActiveCouple);
 router.get('/active', watchRoomController.getActiveWatchRoom);
+router.get('/recent', watchRoomController.listRecentVideos);
 router.post('/', watchRoomController.createWatchRoom);
 
 export default router;

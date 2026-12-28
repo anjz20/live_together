@@ -2,54 +2,46 @@ import { MusicRoomModel } from '../modules/music/musicRoom.model';
 import { WatchRoomModel } from '../modules/watch-rooms/watchRoom.model';
 import { coupleRoom } from '../realtime/io';
 import { broadcastLiveState } from '../realtime/live.service';
+import { controlMusic, controlVideo, PlaybackCommand, settleMedia } from '../realtime/media.service';
 import { presence } from '../realtime/presence.registry';
 import { HandlerContext, on } from './context';
 
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
-const seconds = (value: unknown) => (typeof value === 'number' && value >= 0 ? value : 0);
+const seconds = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0);
+
+const readCommand = (payload: any, source: unknown): PlaybackCommand => ({
+  playing: Boolean(payload.playing),
+  source: text(source, 500),
+  title: text(payload.title, 120),
+  artworkUrl: /^https:\/\//.test(payload.artworkUrl) ? text(payload.artworkUrl, 500) : '',
+  positionSec: seconds(payload.positionSec),
+});
 
 export function registerMediaHandlers(ctx: HandlerContext): void {
   const { io, socket, userId, requireCouple } = ctx;
 
   /** The shared music and movie screen was opened or left. */
-  on(ctx, 'media:lounge', ({ open }) => {
+  on(ctx, 'media:lounge', async ({ open }) => {
+    const coupleId = requireCouple();
     presence.setLounge(socket.id, Boolean(open));
-    broadcastLiveState(requireCouple());
+    if (!open) await settleMedia(coupleId);
+    broadcastLiveState(coupleId);
   });
 
+  // The sender hears back through the live state like the partner does, so both follow the same clock.
   on(ctx, 'media:music', async (payload) => {
     const coupleId = requireCouple();
-    const playing = Boolean(payload.playing);
-    const track = text(payload.track, 300);
-    await MusicRoomModel.findOneAndUpdate(
-      { coupleId },
-      {
-        isPlaying: playing,
-        positionSec: seconds(payload.positionSec),
-        lastSyncedAt: new Date(),
-        ...(track ? { 'currentTrack.title': track } : {}),
-      },
-      { upsert: true },
-    );
-    socket.to(coupleRoom(coupleId)).emit('media:music', { playing, track, userId });
+    const command = readCommand(payload, payload.track);
+    await controlMusic(coupleId, command);
+    socket.to(coupleRoom(coupleId)).emit('media:music', { playing: command.playing, track: command.source, userId });
     broadcastLiveState(coupleId);
   });
 
   on(ctx, 'media:youtube', async (payload) => {
     const coupleId = requireCouple();
-    const playing = Boolean(payload.playing);
-    const url = text(payload.url, 500);
-    const current = await WatchRoomModel.findOne({ coupleId, status: 'active' }).sort({ createdAt: -1 });
-    if (current) {
-      current.isPlaying = playing;
-      current.positionSec = seconds(payload.positionSec);
-      current.lastSyncedAt = new Date();
-      if (url) current.videoUrl = url;
-      await current.save();
-    } else if (url) {
-      await WatchRoomModel.create({ coupleId, hostUserId: userId, title: 'Movie night together', videoUrl: url, isPlaying: playing });
-    }
-    socket.to(coupleRoom(coupleId)).emit('media:youtube', { playing, url, userId });
+    const command = readCommand(payload, payload.url);
+    await controlVideo(coupleId, userId, command);
+    socket.to(coupleRoom(coupleId)).emit('media:youtube', { playing: command.playing, url: command.source, userId });
     broadcastLiveState(coupleId);
   });
 

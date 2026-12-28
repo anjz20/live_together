@@ -1,26 +1,23 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ArrowLeft, Bell, CalendarHeart, ChevronRight, Moon, ShieldCheck, Sparkles } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useDispatch, useSelector } from 'react-redux';
+import { useSelector } from 'react-redux';
+import { useAppDispatch } from '../../hooks/useAppStore';
 import { PartnerAvatar } from '../../components/ui/PartnerAvatar';
 import { RootState } from '../../store';
-import { clearAuth } from '../../store/authSlice';
+import { signOut } from '../../services/session';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Radii, Shadows, Spacing, Typography } from '../../theme/tokens';
 
 export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { theme, mode, setMode } = useTheme();
-  const dispatch = useDispatch();
+  const dispatch = useAppDispatch();
   const user = useSelector((s: RootState) => s.auth.user);
   const partner = useSelector((s: RootState) => s.couple.partner);
   const [notifications, setNotifications] = useState(true);
 
-  const handleLogout = async () => {
-    await AsyncStorage.multiRemove(['accessToken', 'refreshToken']);
-    dispatch(clearAuth());
-  };
+  const handleLogout = () => signOut(dispatch);
 
   const myName = user?.displayName || 'Maya';
   const partnerName = partner?.displayName || 'Liam';

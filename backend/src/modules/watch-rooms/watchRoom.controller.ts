@@ -1,4 +1,5 @@
 import { NextFunction, Response } from 'express';
+import { recentVideos } from '../../realtime/media.service';
 import { AuthenticatedRequest } from '../../types/express';
 import { WatchRoomModel } from './watchRoom.model';
 
@@ -26,6 +27,14 @@ export async function createWatchRoom(req: AuthenticatedRequest, res: Response, 
       scheduledFor: req.body.scheduledFor ? new Date(req.body.scheduledFor) : undefined,
     });
     res.status(201).json({ success: true, data: room });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listRecentVideos(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+  try {
+    res.json({ success: true, data: await recentVideos(req.user!.coupleId!) });
   } catch (error) {
     next(error);
   }

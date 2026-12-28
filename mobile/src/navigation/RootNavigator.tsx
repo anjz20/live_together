@@ -1,13 +1,13 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { NavigationContainer } from '@react-navigation/native';
+import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Camera, Gamepad2, Heart, Home, MessageCircle } from 'lucide-react-native';
-import React, { useEffect, useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import React, { useEffect, useMemo, useState } from 'react';
 import { FloatingTabBar } from '../components/navigation/FloatingTabBar';
-import { api } from '../services/api';
-import { connectSocket, disconnectSocket } from '../services/socket';
-import { setCoupleData } from '../store/coupleSlice';
+import { CallHost } from '../components/overlays/CallHost';
+import { ToastHost } from '../components/ui/Toast';
+import { useAppDispatch, useAppSelector } from '../hooks/useAppStore';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { OnboardingScreen } from '../screens/auth/OnboardingScreen';
@@ -27,21 +27,25 @@ import { PairingScreen } from '../screens/pairing/PairingScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { BucketListScreen } from '../screens/together/BucketListScreen';
 import { DailyQuestionsScreen } from '../screens/together/DailyQuestionsScreen';
-import { VirtualGiftsScreen } from '../screens/together/VirtualGiftsScreen';
 import { TogetherHubScreen } from '../screens/together/TogetherHubScreen';
-import { RootState } from '../store';
+import { VirtualGiftsScreen } from '../screens/together/VirtualGiftsScreen';
+import { setSessionExpiredHandler } from '../services/api';
+import { startRealtime } from '../services/realtime';
+import { loadCouple, PREVIEW_USER_ID, restoreSession } from '../services/session';
+import { toast } from '../services/toast';
+import { store } from '../store';
+import { clearAuth, setCoupleId } from '../store/authSlice';
+import { clearCouple } from '../store/coupleSlice';
 import { useTheme } from '../theme/ThemeProvider';
+import { navigationRef } from './navigationRef';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
+const SPLASH_MS = 1100;
 
 function MainTabs() {
-  const { theme } = useTheme();
   return (
-    <Tab.Navigator
-      tabBar={(props) => <FloatingTabBar {...props} />}
-      screenOptions={{ headerShown: false }}
-    >
+    <Tab.Navigator tabBar={(props) => <FloatingTabBar {...props} />} screenOptions={{ headerShown: false, animation: 'fade' }}>
       <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarIcon: ({ color, size }) => <Home color={color} size={size} /> }} />
       <Tab.Screen name="Chat" component={ChatScreen} options={{ tabBarIcon: ({ color, size }) => <MessageCircle color={color} size={size} /> }} />
       <Tab.Screen name="Play" component={GamesHubScreen} options={{ tabBarIcon: ({ color, size }) => <Gamepad2 color={color} size={size} /> }} />
@@ -51,53 +55,82 @@ function MainTabs() {
   );
 }
 
+/** Restores the saved session, then keeps the couple and the live connection in step with whoever is signed in. */
+function useSession() {
+  const dispatch = useAppDispatch();
+  const userId = useAppSelector((s) => s.auth.user?.id);
+  const coupleId = useAppSelector((s) => s.couple.id ?? s.auth.user?.coupleId ?? null);
+  const epoch = useAppSelector((s) => s.live.epoch);
+  const isReal = Boolean(userId) && userId !== PREVIEW_USER_ID;
+  const [ready, setReady] = useState(false);
+  const [onboarded, setOnboarded] = useState(false);
+
+  useEffect(() => {
+    setSessionExpiredHandler(() => {
+      dispatch(clearAuth());
+      toast('Please sign in again');
+    });
+    Promise.all([
+      restoreSession(dispatch),
+      AsyncStorage.getItem('onboarded').then((value) => setOnboarded(value === 'yes'), () => {}),
+      new Promise<void>((resolve) => setTimeout(resolve, SPLASH_MS)),
+    ]).finally(() => setReady(true));
+  }, [dispatch]);
+
+  useEffect(() => {
+    if (!isReal || !userId) return;
+    return startRealtime({
+      userId,
+      dispatch,
+      partnerName: () => store.getState().couple.partner?.displayName ?? 'Your partner',
+      onPaired: () => {
+        loadCouple(dispatch, userId).then((id) => dispatch(setCoupleId(id)), () => {});
+      },
+      onUnpaired: () => {
+        dispatch(clearCouple());
+        dispatch(setCoupleId(null));
+      },
+    });
+  }, [dispatch, isReal, userId]);
+
+  useEffect(() => {
+    if (isReal && userId && coupleId) loadCouple(dispatch, userId).catch(() => {});
+  }, [coupleId, dispatch, epoch, isReal, userId]);
+
+  return {
+    ready,
+    isAuthenticated: Boolean(userId),
+    coupleId,
+    showOnboarding: !userId && !onboarded,
+    finishOnboarding: () => {
+      setOnboarded(true);
+      AsyncStorage.setItem('onboarded', 'yes').catch(() => {});
+    },
+  };
+}
+
 export const RootNavigator: React.FC = () => {
-  const dispatch = useDispatch();
-  const { isAuthenticated, user } = useSelector((s: RootState) => s.auth);
-  const coupleId = useSelector((s: RootState) => s.couple.id) || user?.coupleId;
-  const [showSplash, setShowSplash] = useState(true);
-  const [showOnboarding, setShowOnboarding] = useState(true);
+  const { theme } = useTheme();
+  const { ready, isAuthenticated, coupleId, showOnboarding, finishOnboarding } = useSession();
+  const navigationTheme = useMemo(
+    () => ({
+      ...DefaultTheme,
+      dark: theme.isDark,
+      colors: { ...DefaultTheme.colors, background: theme.colors.background, card: theme.colors.card, text: theme.colors.text },
+    }),
+    [theme],
+  );
 
-  useEffect(() => {
-    const t = setTimeout(() => setShowSplash(false), 1400);
-    return () => clearTimeout(t);
-  }, []);
-
-  useEffect(() => {
-    if (isAuthenticated && coupleId) {
-      connectSocket();
-      api
-        .get('/couples/me')
-        .then((res) => {
-          const c = res.data.data;
-          if (!c) return;
-          const partner = c.members?.find((m: any) => m._id !== user?.id);
-          dispatch(
-            setCoupleData({
-              id: c._id,
-              relationshipStartDate: c.relationshipStartDate,
-              anniversaryDate: c.anniversaryDate,
-              partner,
-            }),
-          );
-        })
-        .catch(() => {});
-    }
-    return () => {
-      disconnectSocket();
-    };
-  }, [isAuthenticated, coupleId, dispatch, user?.id]);
-
-  if (showSplash) return <SplashScreen />;
-  if (!isAuthenticated && showOnboarding) return <OnboardingScreen onDone={() => setShowOnboarding(false)} />;
+  if (!ready) return <SplashScreen />;
+  if (showOnboarding) return <OnboardingScreen onDone={finishOnboarding} />;
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef} theme={navigationTheme}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {!isAuthenticated ? (
           <>
             <Stack.Screen name="Login" component={LoginScreen} />
-            <Stack.Screen name="Signup" component={SignupScreen} />
+            <Stack.Screen name="Signup" component={SignupScreen} options={{ animation: 'fade' }} />
             <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
           </>
         ) : !coupleId ? (
@@ -118,6 +151,8 @@ export const RootNavigator: React.FC = () => {
           </>
         )}
       </Stack.Navigator>
+      <CallHost />
+      <ToastHost />
     </NavigationContainer>
   );
 };

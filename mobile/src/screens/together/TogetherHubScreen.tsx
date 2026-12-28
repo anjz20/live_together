@@ -1,270 +1,189 @@
-import { Film, Music, Pause, Phone, Play, Radio, SkipBack, SkipForward, UserPlus, Video } from 'lucide-react-native';
-import React, { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useSelector } from 'react-redux';
+import { useIsFocused } from '@react-navigation/native';
+import { Link2, Music, Search } from 'lucide-react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LiveCoupleStatus } from '../../components/live/LiveCoupleStatus';
+import { lookUp, spotifyUri, videoThumbnail, videoUrl, youtubeId } from '../../components/media/links';
+import { MediaBrowser } from '../../components/media/MediaBrowser';
+import { MusicStage } from '../../components/media/MusicStage';
+import { VideoStage } from '../../components/media/VideoStage';
+import { WebView } from '../../components/media/webView';
+import { CustomInput } from '../../components/ui/CustomInput';
 import { GradientButton } from '../../components/ui/GradientButton';
-import { getSocket } from '../../services/socket';
-import { RootState } from '../../store';
+import { PressableScale } from '../../components/ui/PressableScale';
+import { Screen } from '../../components/ui/Screen';
+import { SectionTitle, TabHeader } from '../../components/ui/ScreenHeader';
+import { SegmentedControl } from '../../components/ui/SegmentedControl';
+import { useAppSelector } from '../../hooks/useAppStore';
+import { useLayout } from '../../hooks/useLayout';
+import { useResource } from '../../hooks/useResource';
+import { haptic } from '../../services/haptics';
+import { notify, request } from '../../services/socket';
+import { toast } from '../../services/toast';
+import { createStyles } from '../../theme/createStyles';
 import { useTheme } from '../../theme/ThemeProvider';
-import { Radii, Shadows, Spacing, Typography } from '../../theme/tokens';
+import { Radii, Typography } from '../../theme/tokens';
+
+type Mode = 'video' | 'song';
+
+interface MusicRoomResponse {
+  room: { recentlyPlayed: { id: string; title: string; artworkUrl?: string }[] };
+}
 
 export const TogetherHubScreen: React.FC = () => {
   const { theme } = useTheme();
-  const partnerName = useSelector((s: RootState) => s.couple.partner?.displayName) || 'Partner';
-  const [playing, setPlaying] = useState(false);
-  const [spotifyUrl, setSpotifyUrl] = useState('Midnight Lavender');
-  const [youtubeUrl, setYoutubeUrl] = useState('');
-  const [moviePlaying, setMoviePlaying] = useState(false);
-  const [activeCall, setActiveCall] = useState<{ type: 'audio' | 'video'; status: string } | null>(null);
+  const styles = useStyles();
+  const { contentWidth } = useLayout();
+  const focused = useIsFocused();
+  const epoch = useAppSelector((s) => s.live.epoch);
+  const isPreview = useAppSelector((s) => s.live.connection === 'idle');
+  const media = useAppSelector((s) => s.live.state?.media);
+  const video = media?.video ?? null;
+  const music = media?.music ?? null;
 
+  const [mode, setMode] = useState<Mode>('video');
+  const [browsing, setBrowsing] = useState<Mode | null>(null);
+  const [link, setLink] = useState('');
+  const [linkError, setLinkError] = useState('');
+  const [starting, setStarting] = useState(false);
+  const [videoOn, setVideoOn] = useState(false);
+  const [musicOn, setMusicOn] = useState(false);
+
+  const videos = useResource<{ videoUrl: string; title: string }[]>('/watch-rooms/recent', []);
+  const songs = useResource<MusicRoomResponse | null>('/music/room', null);
+  const { reload: reloadVideos } = videos;
+  const { reload: reloadSongs } = songs;
+  useEffect(() => void reloadVideos(), [reloadVideos, video?.url]);
+  useEffect(() => void reloadSongs(), [reloadSongs, music?.uri]);
+
+  // You count as "here" while this page is open, or while its player keeps going on another tab.
+  const isHere = focused || videoOn || musicOn;
+  useEffect(() => notify('media:lounge', { open: isHere }), [isHere, epoch]);
+  useEffect(() => () => notify('media:lounge', { open: false }), []);
+
+  // When your partner starts something, the page turns to it.
+  const videoPlaying = Boolean(video?.isPlaying);
+  const musicPlaying = Boolean(music?.isPlaying && music.uri);
   useEffect(() => {
-    const socket = getSocket();
-    if (!socket) return;
+    if (videoPlaying) setMode('video');
+  }, [videoPlaying]);
+  useEffect(() => {
+    if (musicPlaying) setMode('song');
+  }, [musicPlaying]);
 
-    const onMusic = (data: { playing: boolean; track?: string }) => {
-      setPlaying(data.playing);
-      if (data.track) setSpotifyUrl(data.track);
-    };
-    const onYoutube = (data: { playing: boolean; url?: string }) => {
-      setMoviePlaying(data.playing);
-      if (data.url !== undefined) setYoutubeUrl(data.url);
-    };
-    const onIncomingCall = (data: { callId: string; type: 'audio' | 'video' }) => {
-      Alert.alert(
-        `Incoming ${data.type === 'video' ? 'Video' : 'Audio'} Call`,
-        `${partnerName} is calling you...`,
-        [
-          { text: 'Decline', style: 'cancel' },
-          {
-            text: 'Accept',
-            onPress: () => {
-              socket.emit('call:answer', { callId: data.callId, sdp: null });
-              setActiveCall({ type: data.type, status: 'Connected' });
-            },
-          },
-        ],
-      );
-    };
-    const onCallAnswered = () => {
-      setActiveCall((prev) => (prev ? { ...prev, status: 'Connected' } : null));
-    };
+  const play = useCallback(async (kind: Mode, source: string, known?: { title: string; artworkUrl?: string }) => {
+    setStarting(true);
+    const details = known ?? (await lookUp(kind, source));
+    const ack =
+      kind === 'video'
+        ? await request('media:youtube', { url: source, title: details.title, playing: true, positionSec: 0 })
+        : await request('media:music', { track: source, title: details.title, artworkUrl: details.artworkUrl, playing: true, positionSec: 0 });
+    setStarting(false);
+    if (ack.success) {
+      haptic('success');
+      setLink('');
+      setMode(kind);
+    } else toast(ack.error ?? 'Could not start it. Try again.', 'error');
+  }, []);
 
-    socket.on('media:music', onMusic);
-    socket.on('media:youtube', onYoutube);
-    socket.on('call:incoming', onIncomingCall);
-    socket.on('call:answered', onCallAnswered);
-    return () => {
-      socket.off('media:music', onMusic);
-      socket.off('media:youtube', onYoutube);
-      socket.off('call:incoming', onIncomingCall);
-      socket.off('call:answered', onCallAnswered);
-    };
-  }, [partnerName]);
-
-  const toggleMusic = () => {
-    const next = !playing;
-    setPlaying(next);
-    getSocket()?.emit('media:music', { playing: next, track: spotifyUrl });
+  const choose = (raw: string) => {
+    if (isPreview) return toast('This is a preview. Sign in with your partner to play together.');
+    const id = youtubeId(raw);
+    if (id) return play('video', videoUrl(id));
+    if (spotifyUri(raw)) return play('song', raw.trim());
+    haptic('warning');
+    setLinkError(mode === 'video' ? 'That is not a YouTube video link.' : 'That is not a Spotify link.');
   };
 
-  const toggleYoutube = () => {
-    const next = !moviePlaying;
-    setMoviePlaying(next);
-    getSocket()?.emit('media:youtube', { playing: next, url: youtubeUrl });
-  };
-
-  const startCall = (type: 'audio' | 'video') => {
-    setActiveCall({ type, status: `Calling ${partnerName}...` });
-    getSocket()?.emit('call:offer', { type, sdp: null, receiverId: partnerName });
-  };
+  const isVideo = mode === 'video';
+  const recentSongs = songs.data?.room.recentlyPlayed ?? [];
+  const recent = isVideo
+    ? videos.data.map((item) => ({
+        key: item.videoUrl,
+        title: item.title,
+        art: videoThumbnail(youtubeId(item.videoUrl) ?? ''),
+        onPress: () => play('video', item.videoUrl, { title: item.title }),
+      }))
+    : recentSongs.map((item) => ({
+        key: item.id,
+        title: item.title,
+        art: item.artworkUrl,
+        onPress: () => play('song', item.id, { title: item.title, artworkUrl: item.artworkUrl }),
+      }));
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: '#FDF9FC' }]} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <View>
-          <Text style={[styles.title, { color: theme.colors.text }]}>Together</Text>
-          <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
-            Listen on Spotify, watch YouTube, and talk in real time
-          </Text>
-        </View>
+    <Screen tabbed header={<TabHeader title="Together" subtitle="One screen, one song, wherever you both are" />}>
+      <LiveCoupleStatus variant="strip" />
+      <SegmentedControl options={['video', 'song'] as const} value={mode} onChange={setMode} labels={{ video: 'Watch', song: 'Listen' }} />
 
-        {/* Listen Together (Spotify Sync) */}
-        <LinearGradient colors={['#3C234B', '#281633']} style={[styles.musicCard, Shadows.soft]}>
-          <View style={styles.musicTop}>
-            <Text style={styles.musicLabel}>Spotify • Listen together</Text>
-            <View style={styles.syncedPill}>
-              <Radio size={12} color="#E6D5FF" />
-              <Text style={styles.syncedText}>{playing ? 'Playing' : 'Synced'}</Text>
-            </View>
-          </View>
+      {/* Both players stay mounted, so looking around on one side never stops the other. */}
+      <View style={isVideo ? undefined : styles.parked} pointerEvents={isVideo ? 'auto' : 'none'}>
+        <VideoStage room={video} width={contentWidth} onPlaying={setVideoOn} />
+      </View>
+      <View style={isVideo ? styles.parked : undefined} pointerEvents={isVideo ? 'none' : 'auto'}>
+        <MusicStage room={music} width={contentWidth} onPlaying={setMusicOn} />
+      </View>
 
-          <View style={styles.trackRow}>
-            <LinearGradient colors={['#8E6BA8', '#523468']} style={styles.albumArt}>
-              <Music size={22} color="#FFFFFF" />
-            </LinearGradient>
-            <View style={{ flex: 1 }}>
-              <TextInput
-                value={spotifyUrl}
-                onChangeText={setSpotifyUrl}
-                placeholder="Paste Spotify track or playlist..."
-                placeholderTextColor="rgba(255,255,255,0.5)"
-                style={styles.trackInput}
-              />
-              <Text style={styles.trackSub}>Shared Spotify session</Text>
-            </View>
-          </View>
-
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: playing ? '65%' : '30%' }]} />
-          </View>
-
-          <View style={styles.controls}>
-            <TouchableOpacity onPress={() => getSocket()?.emit('media:music', { playing, track: spotifyUrl })}>
-              <SkipBack size={20} color="#FFFFFF" />
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.playCircle} onPress={toggleMusic}>
-              {playing ? <Pause size={20} color="#281633" /> : <Play size={20} color="#281633" />}
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => getSocket()?.emit('media:music', { playing, track: spotifyUrl })}>
-              <SkipForward size={20} color="#FFFFFF" />
-            </TouchableOpacity>
-          </View>
-        </LinearGradient>
-
-        {/* Watch Together (YouTube Sync) */}
-        <View style={[styles.watchCard, Shadows.card]}>
-          <LinearGradient colors={['#2C1E38', '#5A3A6E']} style={styles.movieBanner}>
-            <Film size={30} color="#F5E9FF" />
-            {moviePlaying && <Text style={styles.liveBadge}>● SYNCED YOUTUBE</Text>}
-          </LinearGradient>
-          <View style={styles.watchBody}>
-            <View style={styles.watchHeader}>
-              <View>
-                <Text style={[styles.watchTitle, { color: theme.colors.text }]}>YouTube • Watch together</Text>
-                <Text style={[styles.watchSub, { color: theme.colors.textSecondary }]}>
-                  {moviePlaying ? 'Playing in sync' : 'Paste a YouTube link below'}
-                </Text>
-              </View>
-              <TouchableOpacity
-                style={styles.invitePill}
-                onPress={() => Alert.alert('Invite', `Invited ${partnerName} to watch YouTube together!`)}
-              >
-                <UserPlus size={13} color="#7B3FE4" />
-                <Text style={styles.inviteText}>Invite</Text>
-              </TouchableOpacity>
-            </View>
-            <TextInput
-              value={youtubeUrl}
-              onChangeText={setYoutubeUrl}
-              placeholder="https://youtube.com/watch?v=..."
-              placeholderTextColor={theme.colors.textSecondary}
-              style={[styles.urlInput, { color: theme.colors.text, borderColor: theme.colors.border }]}
-            />
-            <GradientButton
-              title={moviePlaying ? 'Pause YouTube sync' : 'Start YouTube party'}
-              onPress={toggleYoutube}
-            />
-          </View>
-        </View>
-
-        {/* Audio & Video Call Cards */}
-        {activeCall && (
-          <View style={[styles.callBanner, Shadows.card]}>
-            <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>
-              {activeCall.type === 'video' ? 'Video Call' : 'Audio Call'} • {activeCall.status}
-            </Text>
-            <TouchableOpacity onPress={() => setActiveCall(null)} style={styles.endCallBtn}>
-              <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>End</Text>
-            </TouchableOpacity>
-          </View>
+      <View style={styles.pick}>
+        {WebView && (
+          <GradientButton
+            title={isVideo ? 'Find a video on YouTube' : 'Find a song on Spotify'}
+            icon={<Search size={17} color={theme.colors.white} />}
+            onPress={() => (isPreview ? choose('') : setBrowsing(mode))}
+            loading={starting}
+          />
         )}
-        <View style={styles.callRow}>
-          <TouchableOpacity
-            style={[styles.callCard, Shadows.card]}
-            onPress={() => startCall('audio')}
-          >
-            <View style={[styles.callIcon, { backgroundColor: '#FCEAF2' }]}>
-              <Phone size={20} color="#E65D8E" />
-            </View>
-            <Text style={[styles.callTitle, { color: theme.colors.text }]}>Audio call</Text>
-            <Text style={[styles.callSub, { color: theme.colors.textSecondary }]}>{partnerName} is available</Text>
-          </TouchableOpacity>
+        <CustomInput
+          placeholder={isVideo ? 'or paste a YouTube link' : 'or paste a Spotify link'}
+          accessibilityLabel={isVideo ? 'YouTube link' : 'Spotify link'}
+          value={link}
+          onChangeText={(value) => {
+            setLink(value);
+            setLinkError('');
+            // A pasted link is a decision already made.
+            if (youtubeId(value) || spotifyUri(value)) choose(value);
+          }}
+          onSubmitEditing={() => link.trim() && choose(link)}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          returnKeyType="go"
+          error={linkError}
+          leftIcon={<Link2 size={18} color={theme.colors.textSecondary} />}
+        />
+      </View>
 
-          <TouchableOpacity
-            style={[styles.callCard, Shadows.card]}
-            onPress={() => startCall('video')}
-          >
-            <View style={[styles.callIcon, { backgroundColor: '#F2EAFF' }]}>
-              <Video size={20} color="#7B3FE4" />
-            </View>
-            <Text style={[styles.callTitle, { color: theme.colors.text }]}>Video call</Text>
-            <Text style={[styles.callSub, { color: theme.colors.textSecondary }]}>HD • Encrypted</Text>
-          </TouchableOpacity>
+      {recent.length > 0 && (
+        <View style={styles.recent}>
+          <SectionTitle title={isVideo ? 'Watched together' : 'Our songs'} />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
+            {recent.map((item) => (
+              <PressableScale key={item.key} onPress={item.onPress} accessibilityLabel={`Play ${item.title} again`} style={isVideo ? styles.videoItem : styles.songItem}>
+                <View style={isVideo ? styles.videoArt : styles.songArt}>
+                  {item.art ? <Image source={{ uri: item.art }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Music size={24} color={theme.colors.violetInk} />}
+                </View>
+                <Text style={styles.itemTitle} numberOfLines={2}>
+                  {item.title}
+                </Text>
+              </PressableScale>
+            ))}
+          </ScrollView>
         </View>
-      </ScrollView>
-    </SafeAreaView>
+      )}
+
+      <MediaBrowser kind={browsing} onClose={() => setBrowsing(null)} onPick={choose} />
+    </Screen>
   );
 };
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  scroll: { padding: Spacing.md, paddingBottom: 110, gap: Spacing.md },
-  title: { ...Typography.h1, fontSize: 26, fontWeight: '800' },
-  subtitle: { ...Typography.body, fontSize: 13, marginTop: 2 },
-  musicCard: { borderRadius: Radii.xl, padding: Spacing.lg, gap: 14 },
-  musicTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  musicLabel: { color: 'rgba(255,255,255,0.8)', fontSize: 13, fontWeight: '600' },
-  syncedPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(123, 63, 228, 0.55)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: Radii.pill,
-  },
-  syncedText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
-  trackRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  albumArt: { width: 54, height: 54, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  trackInput: { color: '#FFFFFF', fontSize: 16, fontWeight: '700', padding: 0 },
-  trackSub: { color: 'rgba(255,255,255,0.72)', fontSize: 12, marginTop: 2 },
-  progressTrack: { height: 4, backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 2, overflow: 'hidden' },
-  progressFill: { height: '100%', backgroundColor: '#E65D8E', borderRadius: 2 },
-  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 28, marginTop: 2 },
-  playCircle: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  watchCard: { backgroundColor: '#FFFFFF', borderRadius: Radii.xl, overflow: 'hidden' },
-  movieBanner: { height: 110, alignItems: 'center', justifyContent: 'center', gap: 6 },
-  liveBadge: { color: '#FF7EB3', fontSize: 11, fontWeight: '800', letterSpacing: 1 },
-  watchBody: { padding: Spacing.md, gap: 12 },
-  watchHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  watchTitle: { ...Typography.h3, fontSize: 17, fontWeight: '700' },
-  watchSub: { ...Typography.caption, fontSize: 12, marginTop: 2 },
-  invitePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#F2EAFF',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: Radii.pill,
-  },
-  inviteText: { color: '#7B3FE4', fontWeight: '700', fontSize: 12 },
-  urlInput: { borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13 },
-  callRow: { flexDirection: 'row', gap: 12 },
-  callCard: { flex: 1, backgroundColor: '#FFFFFF', borderRadius: Radii.xl, padding: Spacing.md, gap: 6 },
-  callIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  callTitle: { ...Typography.h3, fontSize: 15, fontWeight: '700' },
-  callSub: { ...Typography.caption, fontSize: 12 },
-  callBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#7B3FE4',
-    borderRadius: Radii.xl,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  endCallBtn: { backgroundColor: '#D6335C', paddingHorizontal: 14, paddingVertical: 6, borderRadius: Radii.pill },
-});
+const useStyles = createStyles((theme) => ({
+  parked: { position: 'absolute', left: -4000, width: '100%', opacity: 0 },
+  pick: { gap: 10 },
+  recent: { gap: 10 },
+  shelf: { gap: 12, paddingRight: 8 },
+  videoItem: { width: 164, gap: 7 },
+  songItem: { width: 112, gap: 7 },
+  videoArt: { width: '100%', aspectRatio: 16 / 9, borderRadius: Radii.sm, overflow: 'hidden', backgroundColor: theme.colors.violetTint },
+  songArt: { width: '100%', aspectRatio: 1, borderRadius: Radii.sm, overflow: 'hidden', backgroundColor: theme.colors.violetTint, alignItems: 'center', justifyContent: 'center' },
+  itemTitle: { ...Typography.caption, color: theme.colors.text },
+}));

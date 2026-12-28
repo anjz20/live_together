@@ -47,8 +47,8 @@ export interface LiveState {
   together: Activity | null;
   games: GameSummary[];
   media: {
-    music: { isPlaying: boolean; track: string; since: string; positionSec: number } | null;
-    video: { isPlaying: boolean; url: string; since: string; positionSec: number } | null;
+    music: { isPlaying: boolean; track: string; uri: string | null; artworkUrl: string | null; since: string; positionSec: number } | null;
+    video: { isPlaying: boolean; url: string; title: string; since: string; positionSec: number } | null;
   };
 }
 

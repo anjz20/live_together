@@ -7,6 +7,9 @@ D:/live_together/mobile/android/app/.cxx/Debug/624h6u6b/x86/rnasyncstorage_autol
 D:/live_together/mobile/android/app/.cxx/Debug/624h6u6b/x86/rngesturehandler_codegen_autolinked_build/CMakeFiles/react_codegen_rngesturehandler_codegen.dir
 D:/live_together/mobile/android/app/.cxx/Debug/624h6u6b/x86/rngesturehandler_codegen_autolinked_build/CMakeFiles/edit_cache.dir
 D:/live_together/mobile/android/app/.cxx/Debug/624h6u6b/x86/rngesturehandler_codegen_autolinked_build/CMakeFiles/rebuild_cache.dir
+D:/live_together/mobile/android/app/.cxx/Debug/624h6u6b/x86/RNImagePickerSpec_autolinked_build/CMakeFiles/react_codegen_RNImagePickerSpec.dir
+D:/live_together/mobile/android/app/.cxx/Debug/624h6u6b/x86/RNImagePickerSpec_autolinked_build/CMakeFiles/edit_cache.dir
+D:/live_together/mobile/android/app/.cxx/Debug/624h6u6b/x86/RNImagePickerSpec_autolinked_build/CMakeFiles/rebuild_cache.dir
 D:/live_together/mobile/android/app/.cxx/Debug/624h6u6b/x86/rnreanimated_autolinked_build/CMakeFiles/react_codegen_rnreanimated.dir
 D:/live_together/mobile/android/app/.cxx/Debug/624h6u6b/x86/rnreanimated_autolinked_build/CMakeFiles/edit_cache.dir
 D:/live_together/mobile/android/app/.cxx/Debug/624h6u6b/x86/rnreanimated_autolinked_build/CMakeFiles/rebuild_cache.dir

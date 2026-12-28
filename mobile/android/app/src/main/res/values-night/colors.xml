@@ -1,0 +1,4 @@
+<resources>
+    <color name="page_edge">#1A1029</color>
+    <bool name="light_page">false</bool>
+</resources>

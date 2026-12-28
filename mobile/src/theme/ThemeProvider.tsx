@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { useColorScheme } from 'react-native';
+import { Appearance, useColorScheme } from 'react-native';
 import { AppTheme, darkTheme, lightTheme } from './tokens';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
@@ -30,6 +30,11 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       () => {},
     );
   }, []);
+
+  // System parts such as the keyboard, dialogs and navigation bar follow the app's own setting.
+  useEffect(() => {
+    Appearance.setColorScheme(mode === 'system' ? null : mode);
+  }, [mode]);
 
   const setMode = useCallback((next: ThemeMode) => {
     setModeState(next);

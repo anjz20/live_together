@@ -67,8 +67,12 @@ export async function restoreSession(dispatch: AppDispatch): Promise<void> {
 }
 
 export async function loadCouple(dispatch: AppDispatch, userId: string): Promise<string | null> {
-  const res = await api.get('/couples/me');
-  const couple = res.data.data;
+  const res = await api.get('/couples/me').catch((error) => {
+    // Not being paired is an answer, not a failure.
+    if (error?.response?.status === 404) return null;
+    throw error;
+  });
+  const couple = res?.data.data;
   if (!couple) return null;
   dispatch(
     setCoupleData({

@@ -79,6 +79,7 @@ export async function deleteMessage(req: AuthenticatedRequest, res: Response, ne
     msg.deletedAt = new Date();
     msg.text = 'This message was deleted';
     await msg.save();
+    getIo()?.to(coupleRoom(req.user!.coupleId!)).emit('chat:deleted', { messageId: String(msg._id) });
     res.json({ success: true, data: msg });
   } catch (error) {
     next(error);

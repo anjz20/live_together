@@ -18,7 +18,7 @@ const memorySchema = new Schema<IMemory>(
     authorId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     title: { type: String, required: true, trim: true, maxlength: 100 },
     caption: { type: String, maxlength: 500 },
-    imageUrl: { type: String, required: true },
+    imageUrl: { type: String, default: '' },
     album: { type: String, default: 'Our Favorites', trim: true, index: true },
     memoryDate: { type: Date, default: Date.now, index: true },
   },

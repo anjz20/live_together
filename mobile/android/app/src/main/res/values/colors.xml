@@ -1,0 +1,5 @@
+<resources>
+    <!-- The strip behind the system navigation buttons continues the page colour. -->
+    <color name="page_edge">#FFF6F3</color>
+    <bool name="light_page">true</bool>
+</resources>

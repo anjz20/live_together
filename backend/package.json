@@ -7,7 +7,9 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "tsx --test tests/engines.test.ts",
+    "test:e2e": "tsx --test tests/twoPlayers.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

@@ -1,13 +1,21 @@
-import { configureStore } from '@reduxjs/toolkit';
-import authReducer from './authSlice';
+import { combineReducers, configureStore, UnknownAction } from '@reduxjs/toolkit';
+import authReducer, { clearAuth } from './authSlice';
 import coupleReducer from './coupleSlice';
+import gamesReducer from './gamesSlice';
+import liveReducer from './liveSlice';
 
-export const store = configureStore({
-  reducer: {
-    auth: authReducer,
-    couple: coupleReducer,
-  },
+const appReducer = combineReducers({
+  auth: authReducer,
+  couple: coupleReducer,
+  live: liveReducer,
+  games: gamesReducer,
 });
+
+/** Signing out clears everything, so the next account never sees the previous couple. */
+const rootReducer = (state: ReturnType<typeof appReducer> | undefined, action: UnknownAction) =>
+  appReducer(clearAuth.match(action) ? undefined : state, action);
+
+export const store = configureStore({ reducer: rootReducer });
 
 export type RootState = ReturnType<typeof store.getState>;
 export type AppDispatch = typeof store.dispatch;

@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 
 export interface UserProfile {
@@ -7,7 +6,7 @@ export interface UserProfile {
   username: string;
   displayName: string;
   inviteCode: string;
-  coupleId?: string;
+  coupleId?: string | null;
   avatarUrl?: string;
   bio?: string;
 }
@@ -37,7 +36,6 @@ const authSlice = createSlice({
       state.user = null;
       state.isAuthenticated = false;
       state.isLoading = false;
-      AsyncStorage.multiRemove(['accessToken', 'refreshToken']);
     },
     setAuthLoading: (state, action: PayloadAction<boolean>) => {
       state.isLoading = action.payload;

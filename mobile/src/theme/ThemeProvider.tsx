@@ -1,27 +1,44 @@
-import React, { createContext, useContext, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useColorScheme } from 'react-native';
 import { AppTheme, darkTheme, lightTheme } from './tokens';
 
+export type ThemeMode = 'light' | 'dark' | 'system';
+const STORAGE_KEY = 'themeMode';
+
 interface ThemeContextValue {
   theme: AppTheme;
-  mode: 'light' | 'dark' | 'system';
-  setMode: (mode: 'light' | 'dark' | 'system') => void;
+  mode: ThemeMode;
+  setMode: (mode: ThemeMode) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
   theme: lightTheme,
-  mode: 'system',
+  mode: 'light',
   setMode: () => {},
 });
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const systemScheme = useColorScheme();
-  const [mode, setMode] = useState<'light' | 'dark' | 'system'>('light');
+  const [mode, setModeState] = useState<ThemeMode>('light');
+
+  useEffect(() => {
+    AsyncStorage.getItem(STORAGE_KEY).then(
+      (saved) => {
+        if (saved === 'light' || saved === 'dark' || saved === 'system') setModeState(saved);
+      },
+      () => {},
+    );
+  }, []);
+
+  const setMode = useCallback((next: ThemeMode) => {
+    setModeState(next);
+    AsyncStorage.setItem(STORAGE_KEY, next).catch(() => {});
+  }, []);
 
   const isDark = mode === 'system' ? systemScheme === 'dark' : mode === 'dark';
-  const theme = isDark ? darkTheme : lightTheme;
-
-  return <ThemeContext.Provider value={{ theme, mode, setMode }}>{children}</ThemeContext.Provider>;
+  const value = useMemo(() => ({ theme: isDark ? darkTheme : lightTheme, mode, setMode }), [isDark, mode, setMode]);
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 };
 
 export const useTheme = () => useContext(ThemeContext);

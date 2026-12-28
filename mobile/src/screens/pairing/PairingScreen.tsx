@@ -204,7 +204,7 @@ const useStyles = createStyles((theme) => ({
     paddingVertical: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.isDark ? '#5C4468' : '#DDCBD8',
+    borderColor: theme.colors.hairline,
   },
   codeLabel: { ...Typography.body, color: theme.colors.textSecondary },
   code: { ...Typography.h1, fontWeight: '400', letterSpacing: 3, color: theme.colors.text, flexShrink: 1 },

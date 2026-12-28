@@ -1,97 +1,102 @@
-import { ArrowLeft, Coffee, Gift, Heart, HeartHandshake, Sparkles } from 'lucide-react-native';
-import React from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useSelector } from 'react-redux';
-import { RootState } from '../../store';
+import { ChevronRight } from 'lucide-react-native';
+import React, { useMemo, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { GIFT_KINDS, GiftKind, GIFTS } from '../../components/gifts';
+import { CustomInput } from '../../components/ui/CustomInput';
+import { GradientButton } from '../../components/ui/GradientButton';
+import { PressableScale } from '../../components/ui/PressableScale';
+import { Screen } from '../../components/ui/Screen';
+import { ScreenHeader, SectionTitle } from '../../components/ui/ScreenHeader';
+import { Sheet } from '../../components/ui/Sheet';
+import { useCouple } from '../../hooks/useCouple';
+import { useResource } from '../../hooks/useResource';
+import { useSocketEvent } from '../../hooks/useSocketEvent';
+import { api, errorMessage } from '../../services/api';
+import { haptic } from '../../services/haptics';
+import { toast } from '../../services/toast';
+import { createStyles } from '../../theme/createStyles';
 import { useTheme } from '../../theme/ThemeProvider';
-import { Radii, Shadows, Spacing, Typography } from '../../theme/tokens';
+import { Typography } from '../../theme/tokens';
+import { AppNotification } from '../../types/keepsakes';
+import { timeAgo } from '../../utils/dates';
 
-const GIFTS = [
-  { id: 'hug', title: 'Warm hug', icon: HeartHandshake, bg: '#FCEAF2', color: '#E65D8E' },
-  { id: 'kiss', title: 'Sweet kiss', icon: Sparkles, bg: '#F2EAFF', color: '#7B3FE4' },
-  { id: 'hearts', title: 'Floating hearts', icon: Heart, bg: '#F2EAFF', color: '#7B3FE4' },
-  { id: 'coffee', title: 'Morning coffee', icon: Coffee, bg: '#FCEAF2', color: '#E65D8E' },
-];
-
-export const VirtualGiftsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
+export const VirtualGiftsScreen: React.FC = () => {
   const { theme } = useTheme();
-  const partnerName = useSelector((s: RootState) => s.couple.partner?.displayName) || 'Liam';
+  const styles = useStyles();
+  const { partner } = useCouple();
+  const { data, reload } = useResource<AppNotification[]>('/notifications', []);
+  const [chosen, setChosen] = useState<GiftKind | null>(null);
+  const [message, setMessage] = useState('');
+  const [sending, setSending] = useState(false);
+  useSocketEvent('gift:received', () => void reload());
+  const received = useMemo(() => data.filter((item) => item.type === 'gift').slice(0, 8), [data]);
+
+  const send = async () => {
+    if (!chosen) return;
+    setSending(true);
+    try {
+      await api.post('/relationship/gifts', { giftType: chosen, message: message.trim() });
+      haptic('heartbeat');
+      toast(partner.connection === 'online' ? `${partner.name} is opening it now` : `${partner.name} will find it when they come back`, 'love');
+      setChosen(null);
+      setMessage('');
+    } catch (error) {
+      toast(errorMessage(error, 'Could not send it. Try again.'), 'error');
+    } finally {
+      setSending(false);
+    }
+  };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: '#FDF9FC' }]} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <TouchableOpacity style={[styles.iconBtn, Shadows.card]} onPress={() => navigation.goBack()}>
-            <ArrowLeft size={18} color={theme.colors.text} />
-          </TouchableOpacity>
-          <Text style={[styles.headerTitle, { color: theme.colors.text }]}>Virtual Gifts</Text>
-          <View style={{ width: 38 }} />
+    <Screen header={<ScreenHeader title="Gifts" />} gap={28}>
+      <Text style={styles.lead}>Something small for {partner.name}</Text>
+      <View>
+        {GIFT_KINDS.map((kind, index) => {
+          const { title, text, Icon } = GIFTS[kind];
+          return (
+            <PressableScale key={kind} scaleTo={0.99} onPress={() => setChosen(kind)} accessibilityLabel={`${title}. ${text}`} style={[styles.row, index > 0 && styles.divided]}>
+              <Icon size={24} color={theme.colors.roseInk} strokeWidth={1.6} />
+              <View style={styles.flex}>
+                <Text style={styles.title}>{title}</Text>
+                <Text style={styles.text}>{text}</Text>
+              </View>
+              <ChevronRight size={17} color={theme.colors.textSecondary} strokeWidth={1.8} />
+            </PressableScale>
+          );
+        })}
+      </View>
+      {received.length > 0 && (
+        <View style={styles.received}>
+          <SectionTitle title={`From ${partner.name}`} />
+          {received.map((item) => (
+            <View key={item._id} style={styles.gift}>
+              <View style={styles.flex}>
+                <Text style={styles.giftTitle}>{GIFTS[item.data?.giftType as GiftKind]?.title ?? item.title}</Text>
+                <Text style={styles.text}>{item.body}</Text>
+              </View>
+              <Text style={styles.time}>{timeAgo(item.createdAt)}</Text>
+            </View>
+          ))}
         </View>
+      )}
 
-        <LinearGradient colors={['#FCEAF4', '#EAD9FF']} style={[styles.heroCard, Shadows.card]}>
-          <View style={styles.heroIconCircle}>
-            <Gift size={24} color="#7B3FE4" />
-          </View>
-          <Text style={[styles.heroTitle, { color: theme.colors.text }]}>Send a little warmth</Text>
-          <Text style={[styles.heroSub, { color: theme.colors.textSecondary }]}>
-            Tap any gift to send an instant romantic notification to {partnerName}.
-          </Text>
-        </LinearGradient>
-
-        <View style={styles.grid}>
-          {GIFTS.map((g) => {
-            const Icon = g.icon;
-            return (
-              <TouchableOpacity
-                key={g.id}
-                style={[styles.giftCard, Shadows.card]}
-                onPress={() => Alert.alert('Sent! ❤️', `You sent a ${g.title.toLowerCase()} to ${partnerName}!`)}
-              >
-                <View style={[styles.giftBadge, { backgroundColor: g.bg }]}>
-                  <Icon size={22} color={g.color} />
-                </View>
-                <Text style={[styles.giftTitle, { color: theme.colors.text }]}>{g.title}</Text>
-                <Text style={[styles.giftSub, { color: theme.colors.textSecondary }]}>Tap to send</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+      <Sheet visible={Boolean(chosen)} title={chosen ? GIFTS[chosen].title : ''} onClose={() => setChosen(null)}>
+        <CustomInput label="A few words (optional)" placeholder={`For ${partner.name}`} value={message} onChangeText={setMessage} maxLength={200} multiline />
+        <GradientButton title={`Send to ${partner.name}`} loading={sending} onPress={send} />
+      </Sheet>
+    </Screen>
   );
 };
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  scroll: { padding: Spacing.md, gap: Spacing.md },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  iconBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { ...Typography.h3, fontSize: 16, fontWeight: '700' },
-  heroCard: { borderRadius: Radii.xl, padding: Spacing.lg, alignItems: 'center', gap: 8 },
-  heroIconCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  heroTitle: { ...Typography.h2, fontSize: 20, fontWeight: '700' },
-  heroSub: { ...Typography.caption, textAlign: 'center', lineHeight: 19, paddingHorizontal: 12 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
-  giftCard: {
-    width: '48%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: Radii.xl,
-    paddingVertical: 22,
-    paddingHorizontal: 14,
-    alignItems: 'center',
-    gap: 8,
-  },
-  giftBadge: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  giftTitle: { ...Typography.h3, fontSize: 15, fontWeight: '700', textAlign: 'center' },
-  giftSub: { ...Typography.caption, fontSize: 12 },
-});
+const useStyles = createStyles((theme) => ({
+  flex: { flex: 1 },
+  lead: { ...Typography.display, fontSize: 28, lineHeight: 37, fontWeight: '400', color: theme.colors.text },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingVertical: 18 },
+  divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.hairline },
+  title: { ...Typography.h2, fontSize: 18, lineHeight: 25, fontWeight: '400', color: theme.colors.text },
+  text: { ...Typography.label, fontWeight: '400', color: theme.colors.textSecondary },
+  received: { gap: 16 },
+  gift: { flexDirection: 'row', gap: 14 },
+  giftTitle: { ...Typography.h3, fontWeight: '600', color: theme.colors.text },
+  time: { ...Typography.caption, fontWeight: '400', color: theme.colors.textSecondary },
+}));

@@ -46,7 +46,7 @@ export const KeepsakeList: React.FC<{ items: Keepsake[] }> = ({ items }) => {
 
 const useStyles = createStyles((theme) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 17 },
-  divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.isDark ? '#5C4468' : '#DDCBD8' },
+  divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.hairline },
   flex: { flex: 1 },
   title: { ...Typography.h2, fontSize: 18, lineHeight: 25, fontWeight: '400', color: theme.colors.text },
   detail: { ...Typography.label, fontWeight: '400', color: theme.colors.textSecondary, marginTop: 1 },

@@ -1,4 +1,5 @@
 import { AppState } from 'react-native';
+import { currentRoute } from '../navigation/navigationRef';
 import { AppDispatch } from '../store';
 import { callConnected, clearCall, setCall } from '../store/callSlice';
 import { setPartnerPresence } from '../store/coupleSlice';
@@ -13,6 +14,8 @@ interface Options {
   userId: string;
   dispatch: AppDispatch;
   partnerName: () => string;
+  /** Whether this person still wants to hear about it while they are elsewhere in the app. */
+  wants: (what: 'messages' | 'games') => boolean;
   onPaired: () => void;
   onUnpaired: () => void;
 }
@@ -21,7 +24,7 @@ interface Options {
  * The only place that listens for shared state. Everything the app says about the partner
  * comes through here from the server, so no screen has to guess.
  */
-export function startRealtime({ userId, dispatch, partnerName, onPaired, onUnpaired }: Options): () => void {
+export function startRealtime({ userId, dispatch, partnerName, wants, onPaired, onUnpaired }: Options): () => void {
   dispatch(setConnection('connecting'));
   const socket = connectSocket();
 
@@ -55,12 +58,17 @@ export function startRealtime({ userId, dispatch, partnerName, onPaired, onUnpai
     onUnpaired();
   });
 
+  socket.on('chat:new', (message: { senderId: string; type: string; text?: string }) => {
+    if (message.senderId === userId || !wants('messages') || currentRoute() === 'Chat') return;
+    toast(`${partnerName()}: ${message.text || (message.type === 'image' ? 'sent a photo' : 'sent a message')}`, 'love');
+  });
+
   const onSession = ({ session }: { session: GameSession }) => dispatch(upsertGame(session));
   socket.on('game:state', (session: GameSession) => dispatch(upsertGame(session)));
   socket.on('game:invite-accepted', onSession);
   socket.on('game:rematch-accepted', onSession);
   socket.on('game:draw', (data) => dispatch(receiveStroke(data)));
-  socket.on('game:invite-received', () => haptic('heartbeat'));
+  socket.on('game:invite-received', () => wants('games') && haptic('heartbeat'));
   socket.on('game:invite-rejected', ({ sessionId }) => {
     dispatch(closeGame({ sessionId, status: 'declined' }));
     toast(`${partnerName()} can't play right now`);

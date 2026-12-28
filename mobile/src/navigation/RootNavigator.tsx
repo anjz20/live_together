@@ -7,6 +7,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { FloatingTabBar } from '../components/navigation/FloatingTabBar';
 import { CallHost } from '../components/overlays/CallHost';
 import { GameInviteHost } from '../components/overlays/GameInviteHost';
+import { GiftHost } from '../components/overlays/GiftHost';
 import { InviteLinkHost } from '../components/overlays/InviteLinkHost';
 import { ToastHost } from '../components/ui/Toast';
 import { useAppDispatch, useAppSelector } from '../hooks/useAppStore';
@@ -30,6 +31,7 @@ import { WouldYouRatherScreen } from '../screens/games/WouldYouRatherScreen';
 import { HomeScreen } from '../screens/home/HomeScreen';
 import { MemoriesScreen } from '../screens/memories/MemoriesScreen';
 import { OpenWhenLettersScreen } from '../screens/memories/OpenWhenLettersScreen';
+import { NotificationsScreen } from '../screens/home/NotificationsScreen';
 import { PairingScreen } from '../screens/pairing/PairingScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { BucketListScreen } from '../screens/together/BucketListScreen';
@@ -90,6 +92,7 @@ function useSession() {
       userId,
       dispatch,
       partnerName: () => store.getState().couple.partner?.displayName ?? 'Your partner',
+      wants: (what) => store.getState().auth.user?.preferences?.notifications?.[what] !== false,
       onPaired: () => {
         loadCouple(dispatch, userId).then((id) => dispatch(setCoupleId(id)), () => {});
       },
@@ -154,6 +157,7 @@ export const RootNavigator: React.FC = () => {
         ) : (
           <>
             <Stack.Screen name="MainTabs" component={MainTabs} />
+            <Stack.Screen name="Notifications" component={NotificationsScreen} />
             <Stack.Screen name="Settings" component={SettingsScreen} />
             <Stack.Screen name="OpenWhenLetters" component={OpenWhenLettersScreen} />
             <Stack.Screen name="BucketList" component={BucketListScreen} />
@@ -173,6 +177,7 @@ export const RootNavigator: React.FC = () => {
         )}
       </Stack.Navigator>
       <InviteLinkHost />
+      <GiftHost />
       <GameInviteHost />
       <CallHost />
       <ToastHost />

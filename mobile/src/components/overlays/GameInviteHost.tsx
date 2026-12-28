@@ -37,6 +37,7 @@ export const GameInviteHost: React.FC = () => {
   const { me, partner, live } = useCouple();
   const snoozed = useAppSelector((s) => s.games.snoozedInvites);
   const [nudge, setNudge] = useState<Nudge | null>(null);
+  const popUps = useAppSelector((s) => s.auth.user?.preferences?.notifications?.games !== false);
   const [busy, setBusy] = useState(false);
 
   useSocketEvent<{ session: GameSession }>('game:invite-accepted', ({ session }) => {
@@ -56,7 +57,8 @@ export const GameInviteHost: React.FC = () => {
     (game) => game.status === 'pending' && game.invitedBy !== me.id && !snoozed.includes(game.sessionId) && GAMES[game.gameType].route !== route,
   );
   const gameType = invite?.gameType ?? nudge?.gameType;
-  if (!gameType) return null;
+  // Turned off in settings: the invitation still waits on the games page.
+  if (!gameType || !popUps) return null;
   const info = GAMES[gameType];
 
   const accept = async () => {

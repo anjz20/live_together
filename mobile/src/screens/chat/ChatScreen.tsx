@@ -1,7 +1,6 @@
 import { Phone, Reply, Trash2, Video } from 'lucide-react-native';
 import React, { useCallback, useState } from 'react';
 import { FlatList, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { EnvelopeArt } from '../../components/art/KeepsakeArt';
 import { Composer } from '../../components/chat/Composer';
 import { MessageBubble } from '../../components/chat/MessageBubble';
 import { TypingBubble } from '../../components/chat/TypingBubble';
@@ -142,7 +141,6 @@ export const ChatScreen: React.FC = () => {
       ) : messages.length === 0 ? (
         <View style={styles.empty}>
           <EmptyState
-            art={<EnvelopeArt width={130} />}
             title={chat.error ? 'Your messages are out of reach' : 'The first line is yours'}
             text={chat.error ?? `Everything you and ${partner.name} write stays between the two of you.`}
             action={chat.error ? 'Try again' : undefined}

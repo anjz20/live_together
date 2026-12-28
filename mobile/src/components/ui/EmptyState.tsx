@@ -5,7 +5,7 @@ import { Typography } from '../../theme/tokens';
 import { GradientButton } from './GradientButton';
 
 interface Props {
-  art: React.ReactNode;
+  art?: React.ReactNode;
   title: string;
   text: string;
   action?: string;

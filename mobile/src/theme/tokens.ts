@@ -89,6 +89,8 @@ export interface AppTheme {
     text: string;
     textSecondary: string;
     border: string;
+    /** Fine rules between rows of text. */
+    hairline: string;
     primary: string;
     /** Rose and violet that stay readable as text on this theme's background. */
     roseInk: string;
@@ -127,6 +129,7 @@ export const lightTheme: AppTheme = {
     text: BrandColors.textPrimaryLight,
     textSecondary: BrandColors.textSecondaryLight,
     border: BrandColors.lightBorder,
+    hairline: '#DDCBD8',
     primary: BrandColors.primaryRose,
     roseInk: '#C23A78',
     violetInk: '#7B2FD0',
@@ -163,6 +166,7 @@ export const darkTheme: AppTheme = {
     text: BrandColors.textPrimaryDark,
     textSecondary: BrandColors.textSecondaryDark,
     border: BrandColors.darkBorder,
+    hairline: '#5C4468',
     primary: BrandColors.primaryRose,
     roseInk: '#FF9CC6',
     violetInk: '#D3AEFF',
